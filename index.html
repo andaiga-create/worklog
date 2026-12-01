@@ -384,8 +384,7 @@ function renderSetup(){
     <h1>누구신가요?</h1><p class="sub">소속을 고르고 이름을 누르세요. 한 번만 하면 기억해요.</p>
     <div class="chips">${groups.map(x => `<button class="chip ${x===g?"sel":""}" data-a="sgroup" data-v="${esc(x)}">${esc(x)}</button>`).join("")}</div>
     <div class="grp">${names.map(w => `<button class="it ${who&&who.name===w.name&&(who.vendor||"")===(w.vendor||"")?"sel":""}" data-a="setwho" data-v="${esc(w.name)}" data-g="${esc(g)}"><span class="sq" style="background:var(--selBg)">👷</span><span class="tx">${esc(w.name)}</span><span class="ck"></span></button>`).join("") || `<div class="it"><span class="tx" style="color:var(--mut)">등록된 작업자가 없습니다.</span></div>`}</div>
-    <p class="sub" style="margin-bottom:6px">목록에 없으면 이름을 직접 입력하세요. (${esc(g)})</p>
-    <input type="text" id="addwho" placeholder="이름 입력 후 Enter">`, "");
+    <p class="sub">목록에 이름이 없으면 관리자에게 등록을 요청하세요.</p>`, "");
 }
 
 function nav(i){
@@ -549,7 +548,7 @@ function renderDone(){
       <h1 style="text-align:center;font-size:30px">${doneInfo.queued ? "대기열에 보관했어요" : "제출했어요"}</h1>
       <p class="sub">${doneInfo.queued ? "연결되면 자동으로 전송돼요." : `${S.date===today()?"오늘":esc(S.date)} ${st.n}번째 일지 · 총 ${fmtMin(st.m)}`}</p></div>
     <div style="margin-top:30px"><button class="big p" data-a="nextjob">다음 작업 쓰기</button><button class="big g glass" data-a="endday">끝내기</button></div>
-    <p class="center" style="color:var(--mut);font-size:15px">다음 작업은 작업 구분부터 새로 골라요.</p>`, "");
+    <p class="center" style="color:var(--mut);font-size:15px">다음 작업은 프로젝트 확인부터 시작해요.</p>`, "");
 }
 function art(){
   const skin = "#F9D5BE", hc = "#4a2a1a", sh = "#0F6E56";
@@ -739,13 +738,7 @@ document.addEventListener("keydown", e => {
   const id = e.target.id, val = (e.target.value || "").trim();
   if(id === "pin"){ const b = document.querySelector("[data-a=pinok]"); if(b) b.click(); return; }
   if(!val) return;
-  if(id === "addwho"){
-    const g = sg || (who && who.affil === "외주" ? who.vendor : "직영");
-    if(!master.workers.some(w => w.name === val && (g === "직영" ? w0(w) : w.vendor === g)))
-      master.workers.push({ name:val, affil:g === "직영" ? "직영" : "외주", vendor:g === "직영" ? "" : g });
-    setWho(val, g);
-  }
-  else if(id === "additem"){ addMasterItem(val); }
+  if(id === "additem"){ addMasterItem(val); }
   else if(id === "addinsp"){ inspAddPart(val); }
 });
 window.addEventListener("online", () => { flushOps(); flushQueue(); });
