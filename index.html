@@ -84,6 +84,18 @@ textarea{min-height:150px;resize:vertical}
 .tg button{height:56px;border-radius:14px;border:1.5px solid var(--line);background:var(--card);font-size:19px;font-weight:600;padding:0}
 .tdone{display:flex;align-items:center;justify-content:space-between;background:var(--selBg);color:var(--blue);border-radius:18px;padding:6px 8px 6px 18px;min-height:62px;font-size:21px;font-weight:700;margin-bottom:10px}
 .tdone button{height:46px;padding:0 16px;border-radius:14px;border:0;background:var(--card);color:var(--blue);font-size:17px;font-weight:600}
+.tipb{position:relative;display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:#FFF4E0;color:#8a4b00;border:0;border-radius:18px;padding:12px 14px;font-size:18px;font-weight:600;margin:12px 0 0;animation:tpop .5s ease-out}
+.tipb::before{content:"";position:absolute;top:-8px;left:30px;border:8px solid transparent;border-top:0;border-bottom-color:#FFF4E0}
+.tipb .tx{flex:1;min-width:0}.tipb .mr{flex:none;font-size:15px;font-weight:500;opacity:.8}
+@keyframes tpop{0%{transform:scale(.85);opacity:0}70%{transform:scale(1.03)}100%{transform:scale(1);opacity:1}}
+#tipdim{position:absolute;inset:0;z-index:8;background:rgba(0,0,0,.45);display:flex;align-items:flex-end}
+#tipdim .sh{background:var(--card);width:100%;border-radius:26px 26px 0 0;padding:22px 18px calc(env(safe-area-inset-bottom) + 14px)}
+#tipdim .tc{display:flex;color:#B26B00;font-size:15px;font-weight:600}#tipdim .tc span:last-child{margin-left:auto;color:var(--mut);font-weight:400}
+#tipdim h2{font-size:24px;margin:6px 0 10px}#tipdim .bd{font-size:19px;line-height:1.6;margin-bottom:16px}
+#tipdim .row2{display:flex;gap:10px}#tipdim .row2 button{flex:1;height:60px;border-radius:30px;border:0;font-size:19px;font-weight:600;background:var(--selBg);color:var(--blue)}
+#tipdim .row2 .p{background:var(--blue);color:#fff}
+#tipdim .off{width:100%;background:none;border:0;color:var(--mut);font-size:15px;padding:12px 0 0}
+@media (prefers-color-scheme:dark){.tipb{background:#3a2c10;color:#ffd58a}.tipb::before{border-bottom-color:#3a2c10}#tipdim .tc{color:#ffd58a}}
 .note{background:var(--card);border-radius:16px;padding:10px 14px;font-size:15px;color:var(--sub);margin:0 0 12px}
 .err{color:var(--danger);font-weight:600;margin:0 0 12px}
 .photos{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
@@ -147,7 +159,9 @@ const DEMO_MASTER = {
   workers:[{name:"김직영",affil:"직영",vendor:""},{name:"이직영",affil:"직영",vendor:""},
            {name:"박외주",affil:"외주",vendor:"대한용접"},{name:"정외주",affil:"외주",vendor:"성진기계"}],
   vendors:[{name:"대한용접"},{name:"성진기계"}],
-  items:[{type:"시운전",name:"유압유 주입"},{type:"시운전",name:"로드 테스트"},{type:"설치/해체",name:"탑재"},{type:"설치/해체",name:"해체"},{type:"포장",name:"도장수정"}]
+  items:[{type:"시운전",name:"유압유 주입"},{type:"시운전",name:"로드 테스트"},{type:"설치/해체",name:"탑재"},{type:"설치/해체",name:"해체"},{type:"포장",name:"도장수정"}],
+  tips:[{cat:"사용 요령",title:"시간대는 이어서 고를 수 있어요",body:"붙어 있는 시간대는 함께 누르면 한 일지로 묶여요.\n식사시간은 자동으로 빠져요."},
+        {cat:"안전",title:"작업 전 안전 확인",body:"고소 작업은 안전벨트, 용접 작업은 소화기 위치를 먼저 확인하세요."}]
 };
 
 /* =====================================================================
@@ -182,6 +196,7 @@ let master = LS.get("wl_master", null);
 if(master && !master.projects) master = null;
 let view = "home";    // pin | setup | home | wizard | done | thanks | mylogs
 let detailId = "", busy = false, msg = "", doneInfo = null, q = "", manage = false, editDate = false, sg = "";
+let tipIdx = -1, lastView = "";   // 홈 팁 말풍선: 홈에 새로 들어올 때마다 무작위로 하나
 
 function saveDraft(){ const d = Object.assign({}, S); delete d.photos; LS.set("wl_draft", d); }
 const getPin = () => LS.get("wl_pin", "");
@@ -344,6 +359,10 @@ function render(){
   const qn = getQueue().length, b = $("#banner");
   b.style.display = qn ? "block" : "none";
   b.textContent = qn ? `전송 대기 ${qn}건 (연결되면 자동 전송)` : "";
+  const tips = tipList();
+  if(view === "home" && lastView !== "home" && tips.length) tipIdx = Math.floor(Math.random() * tips.length);
+  if(view !== "home") closeTip();
+  lastView = view;
   if(view === "pin") return renderPin();
   if(view === "home") return renderHome();
   if(view === "thanks") return renderThanks();
@@ -368,7 +387,7 @@ function dateLabel(){
 function renderHome(){
   const st = dayStats(today());
   show(`<div style="padding-top:22px"><p class="sub" style="margin:0">${dateLabel()}</p>
-      <h1 style="font-size:38px">${who ? esc(who.name) + "님,<br>" : ""}오늘도 안전하게</h1></div>
+      <h1 style="font-size:38px">${who ? esc(who.name) + "님,<br>" : ""}오늘도 안전하게</h1>${tipBubble()}</div>
     <div class="glass box" style="border-radius:26px;margin:22px 0 20px;display:flex;justify-content:space-around;text-align:center">
       <div><div style="font-size:15px;color:var(--sub)">오늘 일지</div><div style="font-size:30px;font-weight:700">${st.n}건</div></div>
       <div style="width:1px;background:var(--line)"></div>
@@ -379,6 +398,24 @@ function renderHome(){
     <button class="big g glass" data-a="ilist">내가 쓴 검사신청 보기</button>
     <p class="center"><button class="lnk" style="color:var(--mut);font-size:16px" data-a="who">${who ? esc(who.name) + "님이 아닌가요? 작성자 변경" : "작성자 선택"}</button></p>`, "");
 }
+
+/* ---------- 팁 말풍선 (시트 '팁' 탭: 분류/제목/내용) ---------- */
+const tipList = () => (master && master.tips) || [];
+const tipOn = () => tipList().length && LS.get("wl_tipoff", "") !== today();
+function tipBubble(){
+  const t = tipList()[tipIdx];
+  return tipOn() && t ? `<button class="tipb" data-a="tipopen"><span style="font-size:24px">💡</span><span class="tx">${esc(t.title)}</span><span class="mr">자세히 ›</span></button>` : "";
+}
+function openTip(){
+  const ts = tipList(), t = ts[tipIdx]; if(!t) return;
+  closeTip();
+  $("#app").insertAdjacentHTML("beforeend", `<div id="tipdim" data-a="tipclose"><div class="sh" data-a="tipstay">
+    <div class="tc"><span>💡 ${esc(t.cat || "팁")}</span><span>${tipIdx + 1} / ${ts.length}</span></div>
+    <h2>${esc(t.title)}</h2><div class="bd">${esc(t.body).replace(/\n/g, "<br>")}</div>
+    <div class="row2">${ts.length > 1 ? `<button data-a="tipnext">다른 팁</button>` : ""}<button class="p" data-a="tipclose">알겠어요</button></div>
+    <button class="off" data-a="tipoff">오늘은 그만 보기</button></div></div>`);
+}
+function closeTip(){ const d = $("#tipdim"); if(d) d.remove(); }
 
 function renderPin(){
   show(`<h1 style="margin-top:40px">접근코드</h1><p class="sub">팀에서 공유한 접근코드(PIN)를 입력하세요.</p>
@@ -700,6 +737,11 @@ document.addEventListener("click", async e => {
   if(NAV_LOCK.includes(a) && now - navAt < 400) return;
   lastKey = key; lastAt = now;
   switch(a){
+    case "tipopen": openTip(); break;
+    case "tipnext": tipIdx = (tipIdx + 1) % tipList().length; openTip(); render(); break;
+    case "tipclose": closeTip(); break;
+    case "tipstay": break;   // 설명 창 안쪽 빈 곳을 눌러도 닫히지 않게
+    case "tipoff": LS.set("wl_tipoff", today()); closeTip(); render(); break;
     case "new": startNew(); break;
     case "nextjob": nextJob(); break;
     case "endday": view = "thanks"; render(); $("#main").scrollTop = 0; break;

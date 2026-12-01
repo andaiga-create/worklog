@@ -20,7 +20,8 @@ var MASTER_TABS = {
   staff:   { tab: "작업자",   cols: { name: "이름" } },                          // 직영 작업자
   vendorRows: { tab: "외주업체", cols: { vendor: "업체명", name: "작업자명" } },  // 업체명 - 작업자명 (한 줄에 한 명)
   items:   { tab: "작업항목", cols: { type: "작업구분", name: "항목명" } },
-  inspItems: { tab: "검사항목", cols: { type: "검사구분", name: "부품명" } }   // 검사신청의 부품 목록 (성능검사/출하검사)
+  inspItems: { tab: "검사항목", cols: { type: "검사구분", name: "부품명" } },  // 검사신청의 부품 목록 (성능검사/출하검사)
+  tips:    { tab: "팁",       cols: { cat: "분류", title: "제목", body: "내용" } }   // 홈 화면 말풍선 팁 (제목이 빈 줄은 안 보임). setupTips 로 탭 생성
 };
 
 // 작업일지 시트 헤더 (마지막 '클라이언트ID'는 중복 제출 방지용)
@@ -116,10 +117,33 @@ function getMaster_() {
     .concat(out.vendorRows.filter(function (r) { return r.name; })
       .map(function (r) { return { name: r.name, affil: "외주", vendor: r.vendor }; }));
   out.vendors = vendorNames.map(function (n) { return { name: n }; });
-  out.ver = "2026-11-21-parts";   // 배포된 코드 버전 확인용(주소로 master를 열어 ver가 보이면 최신)
+  out.tips = out.tips.filter(function (t) { return t.title; });
+  out.ver = "2026-12-01-tips";   // 배포된 코드 버전 확인용(주소로 master를 열어 ver가 보이면 최신)
   delete out.staff;
   delete out.vendorRows;
   return out;
+}
+
+/* ===== 팁 탭 만들기 (편집기에서 한 번 ▶ 실행. 이미 있으면 건드리지 않음) ===== */
+function setupTips() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (ss.getSheetByName(MASTER_TABS.tips.tab)) { Logger.log("'팁' 탭이 이미 있습니다."); return; }
+  var sh = ss.insertSheet(MASTER_TABS.tips.tab);
+  var rows = [
+    ["분류", "제목", "내용"],
+    ["사용 요령", "시간대는 이어서 고를 수 있어요", "10:00~12:00과 13:00~15:00처럼 붙어 있는 시간대는 함께 누르면 한 일지로 묶여요.\n점심·저녁 식사시간은 자동으로 빠져요."],
+    ["사용 요령", "사진은 작업 전·후로 한 장씩", "같은 위치에서 작업 전과 후를 찍어 두면 보고서와 고객 확인에 그대로 쓸 수 있어요."],
+    ["작성 지침", "메모는 '무엇을, 얼마나'", "예) 붐 실린더 씰 교체 2EA, 누유 없음 확인.\n수량과 결과를 함께 적어 주세요."],
+    ["작성 지침", "끝나지 않은 작업은 '진행 중'", "다음 날 이어서 할 작업은 진행 상태를 '진행 중'으로 두세요. 남은 일을 한눈에 볼 수 있어요."],
+    ["사용 요령", "인터넷이 끊겨도 괜찮아요", "제출하면 휴대폰에 보관됐다가 연결되면 자동으로 보내져요. 화면 위 노란 줄이 사라지면 전송 완료예요."],
+    ["사용 요령", "검사 신청은 내일부터", "검사 신청 날짜는 내일 이후로만 고를 수 있어요. 급한 검사는 담당자에게 직접 연락하세요."],
+    ["안전", "작업 전 안전 확인", "고소 작업은 안전벨트, 용접 작업은 소화기 위치를 먼저 확인하세요."]
+  ];
+  sh.getRange(1, 1, rows.length, 3).setValues(rows);
+  sh.getRange(1, 1, 1, 3).setFontWeight("bold").setBackground("#FFF4E0");
+  sh.setFrozenRows(1);
+  sh.setColumnWidth(1, 100); sh.setColumnWidth(2, 260); sh.setColumnWidth(3, 520);
+  sh.getRange(2, 3, rows.length, 1).setWrap(true);
 }
 
 /* ===== 작업항목 추가/수정/삭제 (A열=작업구분, B열=항목명) ===== */
