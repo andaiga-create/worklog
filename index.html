@@ -78,7 +78,8 @@ textarea{min-height:150px;resize:vertical}
 .seg2 button{flex:1;height:56px;border:0;border-radius:14px;font-size:19px;font-weight:600;background:none;color:var(--sub)}
 .seg2 button.on{background:var(--card);color:var(--blue);box-shadow:0 1px 4px rgba(0,0,0,.15)}
 .tbar{position:relative;height:30px;border-radius:10px;background:var(--card);overflow:hidden}.tbar i{position:absolute;top:0;bottom:0}
-.tax{display:flex;justify-content:space-between;font-size:13px;color:var(--mut);margin:3px 2px 12px}
+.tax{position:relative;height:18px;font-size:13px;color:var(--mut);margin:3px 0 12px}.tax span{position:absolute;top:0;transform:translateX(-50%);white-space:nowrap}
+.tbar b{position:absolute;top:0;bottom:0;width:1px;background:var(--line);opacity:.9}
 .tq{font-size:21px;font-weight:700;margin:6px 0 2px}.tgl{font-size:14px;color:var(--mut);margin:4px 0 0}
 .tg{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:4px 0 10px}
 .tg button{height:56px;border-radius:14px;border:1.5px solid var(--line);background:var(--card);font-size:19px;font-weight:600;padding:0}
@@ -494,8 +495,11 @@ const STEP = {
     let L = 480, R = 1200;
     mine.concat(r ? [{ start:r[0], end:r[1] }] : []).forEach(l => { L = Math.min(L, Math.floor(toMin(l.start)/60)*60); R = Math.max(R, Math.ceil(toMin(l.end)/60)*60); });
     const blk = (a, b, bg) => `<i style="left:${(a-L)/(R-L)*100}%;width:${(b-a)/(R-L)*100}%;background:${bg}"></i>`;
-    const bar = `<div class="tbar">${CONFIG.TIME.breaks.map(([a,b]) => blk(toMin(a), toMin(b), "var(--line)")).join("")}${mine.map(l => blk(toMin(l.start), toMin(l.end), "#8E8E93")).join("")}${r ? blk(toMin(r[0]), toMin(r[1]), c ? "var(--danger)" : "var(--blue)") : ""}</div>
-      <div class="tax"><span>${L/60}시</span><span>${Math.round((L+R)/120)}시</span><span>${R/60}시</span></div>`;
+    // 눈금: 8·10·12·13·15·17·18·20시 (막대 범위 안의 것만). 양 끝 글자는 막대 밖으로 나가지 않게 안쪽 정렬
+    const ticks = [8,10,12,13,15,17,18,20,22].map(h => h*60).filter(m => m >= L && m <= R);
+    const pos = m => (m-L)/(R-L)*100;
+    const bar = `<div class="tbar">${CONFIG.TIME.breaks.map(([a,b]) => blk(toMin(a), toMin(b), "var(--line)")).join("")}${mine.map(l => blk(toMin(l.start), toMin(l.end), "#8E8E93")).join("")}${r ? blk(toMin(r[0]), toMin(r[1]), c ? "var(--danger)" : "var(--blue)") : ""}${ticks.filter(m => m > L && m < R).map(m => `<b style="left:${pos(m)}%"></b>`).join("")}</div>
+      <div class="tax">${ticks.map(m => `<span style="left:${pos(m)}%;${m===L?"transform:none":m===R?"transform:translateX(-100%)":""}">${m/60}${m===R?"시":""}</span>`).join("")}</div>`;
     const seg = `<div class="seg2"><button class="${S.direct?"":"on"}" data-a="tmode" data-v="slot">시간대 고르기</button><button class="${S.direct?"on":""}" data-a="tmode" data-v="direct">직접 입력</button></div>`;
     let body = "";
     if(!S.direct){
