@@ -74,6 +74,16 @@ textarea{min-height:150px;resize:vertical}
 .box.row{display:flex;justify-content:space-between;gap:10px}
 .box .l{color:var(--sub)}
 .warn{background:rgba(255,59,48,.12);color:var(--danger);border-radius:16px;padding:12px 14px;font-size:17px;margin:4px 0 12px}
+.seg2{display:flex;background:var(--line);border-radius:18px;padding:4px;gap:4px;margin:0 0 12px}
+.seg2 button{flex:1;height:56px;border:0;border-radius:14px;font-size:19px;font-weight:600;background:none;color:var(--sub)}
+.seg2 button.on{background:var(--card);color:var(--blue);box-shadow:0 1px 4px rgba(0,0,0,.15)}
+.tbar{position:relative;height:30px;border-radius:10px;background:var(--card);overflow:hidden}.tbar i{position:absolute;top:0;bottom:0}
+.tax{display:flex;justify-content:space-between;font-size:13px;color:var(--mut);margin:3px 2px 12px}
+.tq{font-size:21px;font-weight:700;margin:6px 0 2px}.tgl{font-size:14px;color:var(--mut);margin:4px 0 0}
+.tg{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:4px 0 10px}
+.tg button{height:56px;border-radius:14px;border:1.5px solid var(--line);background:var(--card);font-size:19px;font-weight:600;padding:0}
+.tdone{display:flex;align-items:center;justify-content:space-between;background:var(--selBg);color:var(--blue);border-radius:18px;padding:6px 8px 6px 18px;min-height:62px;font-size:21px;font-weight:700;margin-bottom:10px}
+.tdone button{height:46px;padding:0 16px;border-radius:14px;border:0;background:var(--card);color:var(--blue);font-size:17px;font-weight:600}
 .note{background:var(--card);border-radius:16px;padding:10px 14px;font-size:15px;color:var(--sub);margin:0 0 12px}
 .err{color:var(--danger);font-weight:600;margin:0 0 12px}
 .photos{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
@@ -439,26 +449,47 @@ const STEP = {
     const used = i => conflictWith([P()[i][0], P()[i][1]]);
     let usedMax = -1; P().forEach((p,i) => { if(used(i)) usedMax = i; });
     const rec = usedMax + 1 < P().length && !used(usedMax + 1) ? usedMax + 1 : -1;
-    const r = range(), c = conflictWith(r);
-    const slots = P().map((p,i) => {
-      const u = used(i);
-      if(u) return `<div class="it lock"><span class="sq" style="background:var(--line)">🔒</span><span class="tx">${p.join("~")}<small>${u.type ? esc(u.type) + " 일지 작성됨" : "이미 일지가 있어요"}</small></span><span class="pill">작성됨</span></div>`;
-      const on = S.slots.includes(i);
-      return `<button class="it ${on?"sel":""}" data-a="preset" data-v="${i}"><span class="sq" style="background:#FF950033">🕒</span><span class="tx">${p.join("~")}</span>${(i===rec&&!S.slots.length&&!S.direct)?`<span class="pill rc">추천</span>`:`<span class="ck"></span>`}</button>`;
-    }).join("");
-    const halfHours = (from, to) => { const a = []; for(let m = from; m <= to; m += 30) a.push(String(Math.floor(m/60)).padStart(2,"0") + ":" + String(m%60).padStart(2,"0")); return a; };
-    const opts = (list, cur) => { if(cur && !list.includes(cur)) list = list.concat(cur).sort(); return `<option value="">선택</option>` + list.map(t => `<option value="${t}" ${t===cur?"selected":""}>${t}</option>`).join(""); };
-    const sMin = S.start ? toMin(S.start) : 0;
-    const direct = S.direct ? `<div class="box glass" style="padding:14px"><div style="display:flex;gap:10px"><div style="flex:1"><div class="l" style="font-size:15px;color:var(--sub)">시작 (30분 단위)</div><select id="tstart" style="margin:4px 0 0">${opts(halfHours(5*60, 23*60+30), S.start)}</select></div>
-        <div style="flex:1"><div class="l" style="font-size:15px;color:var(--sub)">종료 (30분 단위)</div><select id="tend" style="margin:4px 0 0">${opts(halfHours(S.start ? sMin + 30 : 5*60+30, 24*60), S.end)}</select></div></div></div>` : "";
+    const r = range(), c = conflictWith(r), mine = myDayLogs();
+    const hm = m => String(Math.floor(m/60)).padStart(2,"0") + ":" + String(m%60).padStart(2,"0");
+    const inBreak = m => CONFIG.TIME.breaks.some(([b0, b1]) => m >= toMin(b0) && m < toMin(b1));
+    const usedAt = (s, e) => mine.some(l => s < toMin(l.end) && toMin(l.start) < e);
+    // 오늘 쓴 시간 막대 (기본 08~20시, 범위 밖 일지가 있으면 넓힘)
+    let L = 480, R = 1200;
+    mine.concat(r ? [{ start:r[0], end:r[1] }] : []).forEach(l => { L = Math.min(L, Math.floor(toMin(l.start)/60)*60); R = Math.max(R, Math.ceil(toMin(l.end)/60)*60); });
+    const blk = (a, b, bg) => `<i style="left:${(a-L)/(R-L)*100}%;width:${(b-a)/(R-L)*100}%;background:${bg}"></i>`;
+    const bar = `<div class="tbar">${CONFIG.TIME.breaks.map(([a,b]) => blk(toMin(a), toMin(b), "var(--line)")).join("")}${mine.map(l => blk(toMin(l.start), toMin(l.end), "#8E8E93")).join("")}${r ? blk(toMin(r[0]), toMin(r[1]), c ? "var(--danger)" : "var(--blue)") : ""}</div>
+      <div class="tax"><span>${L/60}시</span><span>${Math.round((L+R)/120)}시</span><span>${R/60}시</span></div>`;
+    const seg = `<div class="seg2"><button class="${S.direct?"":"on"}" data-a="tmode" data-v="slot">시간대 고르기</button><button class="${S.direct?"on":""}" data-a="tmode" data-v="direct">직접 입력</button></div>`;
+    let body = "";
+    if(!S.direct){
+      const slots = P().map((p,i) => used(i) ? "" : `<button class="it ${S.slots.includes(i)?"sel":""}" data-a="preset" data-v="${i}"><span class="sq" style="background:#FF950033">🕒</span><span class="tx">${p.join("~")}</span>${(i===rec&&!S.slots.length)?`<span class="pill rc">추천</span>`:`<span class="ck"></span>`}</button>`).join("");
+      body = slots ? `<div class="grp">${slots}</div>` : `<div class="note">남은 시간대가 없어요. '직접 입력'으로 고르세요.</div>`;
+    } else {
+      // 30분 단위 버튼(07:00~20:00): 오전/오후/저녁으로 묶음. 종료 시각은 그 직전 30분이 속한 묶음에 넣는다
+      const T0 = 420, T1 = 1200;
+      const G = [["오전",T0,720],["오후",720,1050],["저녁",1050,T1]];
+      const grid = (list, act, endMode) => G.map(([n,a,b]) => {
+        const l = list.filter(m => { const k = endMode ? m - 30 : m; return k >= a && k < b; });
+        return l.length ? `<div class="tgl">${n}</div><div class="tg">${l.map(m => `<button data-a="${act}" data-v="${hm(m)}">${hm(m)}</button>`).join("")}</div>` : "";
+      }).join("");
+      if(!S.start){
+        const st = []; for(let m = T0; m < T1; m += 30) if(!inBreak(m) && !usedAt(m, m + 30)) st.push(m);
+        body = `<div class="tq">① 몇 시에 시작했나요?</div>${grid(st, "tst", false)}`;
+      } else {
+        body = `<div class="tdone"><span>시작 ${esc(S.start)}</span><button data-a="tclr" data-v="start">변경</button></div>`;
+        if(!S.end){
+          const en = []; for(let m = toMin(S.start) + 30; m <= T1; m += 30){ if(usedAt(toMin(S.start), m)) break; if(!inBreak(m - 30)) en.push(m); }
+          body += `<div class="tq">② 몇 시에 끝났나요?</div>${grid(en, "ten", true)}`;
+        } else body += `<div class="tdone"><span>종료 ${esc(S.end)}</span><button data-a="tclr" data-v="end">변경</button></div>`;
+      }
+    }
     let err = "";
     if(c) err = `<div class="warn">선택한 시간(<b>${esc(r[0])} ~ ${esc(r[1])}</b>)은 쓸 수 없어요.<br>${esc(c.start)}~${esc(c.end)}에 이미 일지가 있어요. 시간을 고쳐 주세요.</div>`;
     else if(S.direct && S.start && S.end && toMin(S.end) <= toMin(S.start)) err = `<div class="warn">종료 시간이 시작 시간보다 늦어야 해요.</div>`;
-    return `<h1>몇 시에 작업했나요?</h1><p class="sub">이어진 시간대는 함께 고를 수 있어요.</p>
-      <div class="note">오늘(${esc(S.date)}) 이미 쓴 시간은 겹치게 쓸 수 없어요.</div>
-      ${S.direct ? "" : `<div class="grp">${slots}</div>`}${direct}${err}
-      <div class="box glass row"><span class="l">이번 일지 합계</span><b>${totalMin() ? fmtMin(totalMin()) : "-"}</b></div>
-      <button class="lnk" data-a="direct">${S.direct ? "시간대 버튼으로 고르기" : "시간 직접 입력"}</button>`;
+    return `<h1>몇 시에 작업했나요?</h1><p class="sub">${S.direct ? "30분 단위로 시작과 종료를 차례로 눌러요." : "이어진 시간대는 함께 고를 수 있어요."}</p>
+      ${seg}<p class="sub" style="font-size:15px;margin:0 0 4px">오늘(${esc(S.date)}) 이미 쓴 시간은 회색이에요.</p>${bar}
+      ${body}${err}
+      <div class="box glass row"><span class="l">이번 일지 합계</span><b>${totalMin() ? fmtMin(totalMin()) : "-"}</b></div>`;
   },
   status(){
     return `<h1>작업이 끝났나요?</h1><p class="sub">하나만 고르세요.</p><div class="grp">${CONFIG.STATUSES.map(v =>
@@ -658,7 +689,7 @@ function setWho(name, g){
   LS.set("wl_who", who); sg = ""; view = "home"; render(); loadMyLogs();
 }
 const w0 = x => x.affil !== "외주";
-const NAV_LOCK = ["logopen","pick","pickproj","toggle","preset","goto","new","nextjob","setwho","inew","ilist","iopen","ipick","ipickproj","igoto","inewagain"];
+const NAV_LOCK = ["logopen","pick","pickproj","toggle","preset","tst","ten","goto","new","nextjob","setwho","inew","ilist","iopen","ipick","ipickproj","igoto","inewagain"];
 const REPEAT_OK = ["iqty"];
 document.addEventListener("click", async e => {
   const t = e.target.closest("[data-a]"); if(!t) return;
@@ -684,7 +715,10 @@ document.addEventListener("click", async e => {
     case "pickproj": S.yard = t.dataset.y; S.hull = t.dataset.h; S.equip = t.dataset.e; saveDraft(); render(); break;
     case "toggle": { const i = S.items.indexOf(v); i < 0 ? S.items.push(v) : S.items.splice(i,1); saveDraft(); render(); break; }
     case "preset": toggleSlot(Number(v)); saveDraft(); render(); break;
-    case "direct": S.direct = !S.direct; S.slots = []; S.start = ""; S.end = ""; saveDraft(); render(); break;
+    case "tmode": if(S.direct !== (v === "direct")){ S.direct = v === "direct"; S.slots = []; S.start = ""; S.end = ""; saveDraft(); render(); } break;
+    case "tst": S.start = v; S.end = ""; navAt = Date.now(); saveDraft(); render(); break;   // 종료 버튼이 같은 자리에 나오므로 겹친 터치 방지
+    case "ten": S.end = v; saveDraft(); render(); break;
+    case "tclr": if(v === "start"){ S.start = ""; S.end = ""; } else S.end = ""; navAt = Date.now(); saveDraft(); render(); break;
     case "manage": manage = !manage; render(); break;
     case "additembtn": addMasterItem($("#additem").value); break;
     case "itemedit": {
@@ -716,8 +750,6 @@ document.addEventListener("input", e => {
 document.addEventListener("change", async e => {
   const id = e.target.id;
   if(id === "datepick" && e.target.value){ S.date = e.target.value; editDate = false; saveDraft(); render(); loadMyLogs(); }
-  if(id === "tstart"){ S.start = e.target.value; if(S.end && S.start && toMin(S.end) <= toMin(S.start)) S.end = ""; saveDraft(); render(); }
-  if(id === "tend"){ S.end = e.target.value; saveDraft(); render(); }
   if(id === "idate"){
     const v = e.target.value;
     if(v && v < tomorrow()){ IS.reqDate = ""; iMsg = "오늘 날짜는 고를 수 없어요. 내일부터 고르세요."; }
