@@ -11,10 +11,13 @@
    - 규격을 바꿨으면 그 행의 SWL~길이 칸을 지우고 다시 실행하면 새로 읽는다
    - 규모지수는 매번 다시 계산한다(크레인류: 하중×반경 t·m, 하중만 있으면 t, 도어·그리드 등: 면적 ㎡)
    - 학습제외: 첫 일지가 FC_LEARN_CUTOFF 이전이면 '제외'(앱 도입 전 착수), 이후면 '포함'. 일지가 없으면 비워 둔다
+     FC_LEARN_INCLUDE 에 적힌 프로젝트는 기준일과 관계없이 '포함'
    ===================================================================== */
 var FC_PROJECT_TAB = "프로젝트";
 var FC_CHECK_TAB = "프로젝트점검";
 var FC_LEARN_CUTOFF = "2026-11-15";   // 이 날짜까지 첫 일지가 있는 프로젝트는 앱 도입(11/9) 전 착수로 보고 학습에서 뺀다
+// 첫 일지가 기준일 이전이어도 학습에 넣는 프로젝트 (사용자 지정, 2026-12-04). 일지 코드를 고칠 경우를 위해 바뀔 코드도 함께 적는다
+var FC_LEARN_INCLUDE = ["HOC-7065-25T", "HOC-7065-25T-DC", "HOC-7065-HOC", "SHI-SN2729-HH", "HHI-P180-KT", "HOC-7065-HT", "HOC-7065-MW", "HHI-P180-LRD"];
 var FC_STATES = ["진행", "완료"];
 var FC_COLS = ["상태", "장비종류", "장비군", "SWL(T)", "작업반경(M)", "속도(M/MIN)", "폭(M)", "높이(M)", "길이(M)",
   "규모지수", "규모지수단위", "학습제외", "확인필요"];
@@ -68,7 +71,7 @@ function refreshProjectInfo() {
       }
       var si = fcSizeIndex_(fcNum_(get("SWL(T)")), fcNum_(get("작업반경(M)")), fcNum_(get("폭(M)")), fcNum_(get("높이(M)")), fcNum_(get("길이(M)")));
       set("규모지수", si.value); set("규모지수단위", si.unit);
-      if (!get("학습제외") && first[label]) set("학습제외", first[label] <= FC_LEARN_CUTOFF ? "제외" : "포함");
+      if (!get("학습제외") && first[label]) set("학습제외", first[label] <= FC_LEARN_CUTOFF && FC_LEARN_INCLUDE.indexOf(label) < 0 ? "제외" : "포함");
       if (notes.length && !get("확인필요")) set("확인필요", notes.join(" / "));
       return row;
     });
