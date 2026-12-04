@@ -3,7 +3,7 @@
    - PDF는 드라이브에 저장하지 않고 메일 첨부로만 보낸다 (재발송이 필요하면 시트의 요청원본으로 다시 만든다)
    - 틀: 드라이브의 '검사신청서_틀_성능검사', '검사신청서_틀_출하검사' (구글 문서)
    - 이력: 시트 '검사신청' 탭 (한 신청 = 한 줄 = PDF 한 장)
-   - 받는 사람: 시트 '검사메일' 탭 A열 (한 줄에 주소 하나)
+   - 받는 사람: 시트 '메일수신' 탭 '검사신청' 열(Mail.gs) (한 줄에 주소 하나)
    - 부품 목록: 시트 '검사항목' 탭 (검사구분 / 부품명), 앱에서 추가·수정·삭제
    - 처음 한 번 setupInsp 를 편집기에서 ▶ 실행한다 (탭 생성, 권한 승인, 재발송 트리거)
    ===================================================================== */
@@ -11,10 +11,8 @@ var INSP_TPL = { perf: "1NeZSczEOhVMApItX_t2M1sLImHVyE4FmoAKhbVWxOIo", ship: "1s
 var INSP_LABEL = { perf: "성능검사", ship: "출하검사" };
 var INSP_PREFIX = { perf: "PT", ship: "SH" };
 var INSP_TAB = "검사신청";
-var INSP_MAIL_TAB = "검사메일";
 var INSP_ITEM_TAB = "검사항목";
 var INSP_FOLDER = "검사신청서_PDF";
-var INSP_MAIL_SEED = "erai77@techflower.co.kr";
 var INSP_HEADERS = ["관리번호", "신청시각", "신청일자", "작성자", "검사구분", "조선소", "호선", "장비명", "품명",
   "검사요구일시", "부품내역", "확인사항", "PDF링크", "발송상태", "클라이언트ID", "요청원본"];
 var INSP_TZ = "Asia/Seoul";
@@ -51,22 +49,8 @@ function getInspSheet_() {
   return sh;
 }
 
-function getInspRecipients_() {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
-  var sh = ss.getSheetByName(INSP_MAIL_TAB);
-  if (!sh) {
-    sh = ss.insertSheet(INSP_MAIL_TAB);
-    sh.getRange("A1:B2").setValues([["이메일", "← 한 줄에 주소 하나. 받는 사람 추가·삭제는 이 열에서 하세요."], [INSP_MAIL_SEED, ""]]);
-    sh.setColumnWidth(1, 260);
-  }
-  var last = sh.getLastRow(), out = [];
-  if (last < 2) return out;
-  sh.getRange(2, 1, last - 1, 1).getValues().forEach(function (r) {
-    var m = String(r[0]).trim();
-    if (m.indexOf("@") > 0 && out.indexOf(m) < 0) out.push(m);
-  });
-  return out;
-}
+// 받는 사람은 '메일수신' 탭 '검사신청' 열 (Mail.gs)
+function getInspRecipients_() { return mailRecipients_("insp"); }
 
 function inspFolder_() {
   var it = DriveApp.getFoldersByName(INSP_FOLDER);
