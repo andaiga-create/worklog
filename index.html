@@ -8,9 +8,11 @@
 <title>작업일지</title>
 <style>
 :root{--bg:#F2F2F7;--card:#fff;--fg:#1c1c1e;--sub:#6c6c70;--mut:#8e8e93;--line:rgba(60,60,67,.16);--blue:#007AFF;--selBg:rgba(0,122,255,.1);
-  --glass:rgba(255,255,255,.78);--glassLn:rgba(255,255,255,.9);--danger:#FF3B30;--okBg:rgba(52,199,89,.16);--okFg:#1e8e3e;--recBg:rgba(0,122,255,.13);--recFg:#0062cc;--lock:#f7f7f9;--lockFg:#a1a1a6;--blob:.55}
+  --glass:rgba(255,255,255,.78);--glassLn:rgba(255,255,255,.9);--danger:#FF3B30;--okBg:rgba(52,199,89,.16);--okFg:#1e8e3e;--recBg:rgba(0,122,255,.13);--recFg:#0062cc;--lock:#f7f7f9;--lockFg:#a1a1a6;--blob:.55;
+  --nite:#5856D6;--niteBg:rgba(88,86,214,.12);--niteSolid:#5856D6;--tom:#C76A00}
 @media(prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--fg:#fff;--sub:#a1a1a6;--mut:#8e8e93;--line:rgba(84,84,88,.55);--blue:#0A84FF;--selBg:rgba(10,132,255,.2);
-  --glass:rgba(44,44,46,.78);--glassLn:rgba(84,84,88,.6);--danger:#FF6B62;--okBg:rgba(48,209,88,.2);--okFg:#5fdc83;--recBg:rgba(10,132,255,.25);--recFg:#6cb4ff;--lock:#151517;--lockFg:#636366;--blob:.18}}
+  --glass:rgba(44,44,46,.78);--glassLn:rgba(84,84,88,.6);--danger:#FF6B62;--okBg:rgba(48,209,88,.2);--okFg:#5fdc83;--recBg:rgba(10,132,255,.25);--recFg:#6cb4ff;--lock:#151517;--lockFg:#636366;--blob:.18;
+  --nite:#8E8CFF;--niteBg:rgba(94,92,230,.24);--niteSolid:#5E5CE6;--tom:#FFB340}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%}
 body{font:18px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","Malgun Gothic","Noto Sans KR",sans-serif;background:var(--bg);color:var(--fg)}
@@ -85,6 +87,18 @@ textarea{min-height:150px;resize:vertical}
 .tg button{height:56px;border-radius:14px;border:1.5px solid var(--line);background:var(--card);font-size:19px;font-weight:600;padding:0}
 .tdone{display:flex;align-items:center;justify-content:space-between;background:var(--selBg);color:var(--blue);border-radius:18px;padding:6px 8px 6px 18px;min-height:62px;font-size:21px;font-weight:700;margin-bottom:10px}
 .tdone button{height:46px;padding:0 16px;border-radius:14px;border:0;background:var(--card);color:var(--blue);font-size:17px;font-weight:600}
+/* 야간작업 (20시 이후, 자정 넘김은 '익일') */
+.seg2.s3 button{font-size:17px;padding:0 2px;white-space:nowrap;letter-spacing:-.3px}.seg2 button.on.nt{color:var(--nite)}
+.tdone.nt{background:var(--niteBg);color:var(--nite)}.tdone.nt button{color:var(--nite)}
+.tg button.n{border-color:rgba(142,140,255,.5)}
+.tg button.tm{display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.05;border-color:rgba(255,159,10,.5)}
+.tg button.tm small{font-size:11px;font-weight:700;color:var(--tom);margin-top:2px}
+.tgl.n{color:var(--nite)}.tgl.tm{color:var(--tom)}
+.tmid{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--tom)}.tax .md{color:var(--tom);font-weight:700}
+.tomb{display:inline-block;font-size:13px;font-weight:700;color:var(--bg);background:var(--tom);border-radius:8px;padding:1px 7px;margin-right:6px;vertical-align:3px}
+.brk{display:flex;gap:8px;margin:4px 0 12px}.brk .chip{flex:1;padding:0}.brk .chip.sel{background:var(--niteSolid);border-color:var(--niteSolid)}
+.split{display:flex;gap:8px;margin:-6px 0 12px}.split div{flex:1;background:var(--card);border-radius:16px;padding:8px 12px;font-size:15px;color:var(--sub)}.split b{display:block;font-size:20px;color:var(--fg)}.split .n b{color:var(--nite)}
+.tipb.n{background:var(--niteBg);color:var(--nite);animation:none}.tipb.n::before{border-bottom-color:var(--niteBg)}
 .tipb{position:relative;display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:#FFF4E0;color:#8a4b00;border:0;border-radius:18px;padding:12px 14px;font-size:18px;font-weight:600;margin:12px 0 0;animation:tpop .5s ease-out}
 .tipb::before{content:"";position:absolute;top:-8px;left:30px;border:8px solid transparent;border-top:0;border-bottom-color:#FFF4E0}
 .tipb .tx{flex:1;min-width:0}.tipb .mr{flex:none;font-size:15px;font-weight:500;opacity:.8}
@@ -143,7 +157,9 @@ const CONFIG = {
 
   // 시간대 버튼. 이어진(바로 옆) 버튼끼리만 함께 선택 가능, 총 작업시간은 선택한 시간대 합계(휴식 포함, 점심·저녁 제외)
   TIME: { presets: [["08:30","10:00"],["10:00","12:00"],["13:00","15:00"],["15:00","17:30"],["18:00","20:00"]],
-         breaks: [["12:00","13:00"],["17:30","18:00"]] },   // 점심·저녁 식사시간은 작업시간에서 뺀다
+         breaks: [["12:00","13:00"],["17:30","18:00"]],    // 점심·저녁 식사시간은 작업시간에서 뺀다
+         // 야간작업 탭: from 이후가 야간. 시작은 startFrom~startTo, 종료는 다음 날 endTo까지('익일'). 야식·휴게(분)는 골라서 뺀다
+         night: { from:"20:00", startFrom:"18:00", startTo:"23:30", endTo:"08:00", showTo:"04:00", rests:[0,30,60] } },
 
   PHOTO: { max: 5, maxSize: 1280, quality: 0.7 },
   RECENT_MAX: 5
@@ -188,7 +204,7 @@ const TITLES = { project:"프로젝트", type:"작업 구분", items:"작업 항
 function freshState(){
   const r = LS.get("wl_recent", [])[0];   // 방금 쓴 프로젝트를 미리 선택
   return { date: today(), yard: r ? r.yard : "", hull: r ? r.hull : "", equip: r ? r.equip : "",
-           type:"", items:[], slots:[], direct:false, start:"", end:"", status:"", memo:"", photos:[], step:"project", clientId: uid() };
+           type:"", items:[], slots:[], direct:false, night:false, brk:0, start:"", end:"", status:"", memo:"", photos:[], step:"project", clientId: uid() };
 }
 let who = LS.get("wl_who", null);            // { name, affil, vendor }
 if(!who || !who.name) who = null;
@@ -196,6 +212,7 @@ let S = freshState();
 let master = LS.get("wl_master", null);
 if(master && !master.projects) master = null;
 let view = "home";    // pin | setup | home | wizard | done | thanks | mylogs
+let nightMore = false;   // 야간 종료 시간: 익일 showTo 이후 버튼 펼침
 let detailId = "", busy = false, msg = "", doneInfo = null, q = "", manage = false, editDate = false, sg = "";
 let tipIdx = -1, lastView = "";   // 홈 팁 말풍선: 홈에 새로 들어올 때마다 무작위로 하나
 
@@ -286,25 +303,40 @@ function range(){
   if(!S.slots.length) return null;
   return [P()[S.slots[0]][0], P()[S.slots[S.slots.length-1]][1]];
 }
-// 시작~종료 사이 시간에서 식사시간(점심 12:00~13:00, 저녁 17:30~18:00)과 겹치는 만큼을 뺀 분
-function netMin(a, b){
-  const s = toMin(a), e = toMin(b);
+// 종료가 시작보다 이르면 다음 날(익일) 종료: 분 단위로 24시간을 더한다
+const endAbs = (a, b) => { const s0 = toMin(a); let e = toMin(b); if(e < s0) e += 1440; return e; };
+const isNextDay = l => HHMM.test(l.start || "") && HHMM.test(l.end || "") && toMin(l.end) < toMin(l.start);
+const endTxt = l => (isNextDay(l) ? "익일 " : "") + l.end;
+const nightMark = l => (parseFloat(l.night) || 0) > 0 ? " 🌙" : "";
+const NIGHT = () => toMin(CONFIG.TIME.night.from);
+// 시작~종료 사이 시간에서 식사시간(점심 12:00~13:00, 저녁 17:30~18:00)과 야식·휴게(brk분)를 뺀 분
+function netMin(a, b, brk){
+  const s = toMin(a), e = endAbs(a, b);
   if(e <= s) return 0;
   let m = e - s;
   CONFIG.TIME.breaks.forEach(([b0, b1]) => { m -= Math.max(0, Math.min(e, toMin(b1)) - Math.max(s, toMin(b0))); });
-  return Math.max(0, m);
+  return Math.max(0, m - (brk || 0));
+}
+// 그중 야간(20시 이후) 분. 야식·휴게는 야간에서 뺀다
+function nightMin(a, b, brk){
+  const s = toMin(a), e = endAbs(a, b);
+  return Math.max(0, e - Math.max(s, NIGHT()) - (brk || 0));
 }
 function totalMin(){
-  if(S.direct) return (S.start && S.end) ? netMin(S.start, S.end) : 0;
+  if(S.direct) return (S.start && S.end) ? netMin(S.start, S.end, S.night ? S.brk : 0) : 0;
   return S.slots.reduce((t,i) => t + netMin(P()[i][0], P()[i][1]), 0);
 }
+const nightTotal = () => (S.direct && S.start && S.end) ? nightMin(S.start, S.end, S.night ? S.brk : 0) : 0;
 const hoursNum = () => Math.round(totalMin()/60*100)/100;
-const timeTxt = () => S.direct ? `${S.start} ~ ${S.end}` : S.slots.map(i => P()[i].join("~")).join(", ");
-function myDayLogs(){
-  return getLogs().filter(l => who && l.writer === who.name && l.date === S.date && HHMM.test(l.start || "") && HHMM.test(l.end || ""));
+const timeTxt = () => S.direct ? `${S.start} ~ ${endTxt({ start:S.start, end:S.end })}${nightTotal() ? " 🌙" : ""}${S.night && S.brk ? ` (휴게 ${S.brk}분 제외)` : ""}` : S.slots.map(i => P()[i].join("~")).join(", ");
+// 같은 작성자의 앞뒤 하루 일지까지 S.date 기준 분으로 펼친다(어제 야간의 익일 새벽, 내일 아침 일지와의 겹침 검사)
+const dayNum = d => { const [y,m,dd] = String(d).split("-").map(Number); return Date.UTC(y, m-1, dd) / 864e5; };
+function myIvs(){
+  const D = dayNum(S.date);
+  return getLogs().filter(l => who && l.writer === who.name && HHMM.test(l.start || "") && HHMM.test(l.end || "") && Math.abs(dayNum(l.date) - D) <= 1)
+    .map(l => { const o = (dayNum(l.date) - D) * 1440; return { l, s: o + toMin(l.start), e: o + endAbs(l.start, l.end) }; });
 }
-const overlaps = (a0, a1, b0, b1) => toMin(a0) < toMin(b1) && toMin(b0) < toMin(a1);
-const conflictWith = r => r ? (myDayLogs().find(l => overlaps(r[0], r[1], l.start, l.end)) || null) : null;
+const conflictWith = r => { if(!r) return null; const s = toMin(r[0]), e = endAbs(r[0], r[1]); const v = myIvs().find(v => s < v.e && v.s < e); return v ? v.l : null; };
 function dayStats(date){
   const ls = getLogs().filter(l => who && l.writer === who.name && l.date === date);
   return { n: ls.length, m: ls.reduce((t,l) => t + Math.round((parseFloat(l.hours) || 0) * 60), 0) };
@@ -487,27 +519,32 @@ const STEP = {
     const used = i => conflictWith([P()[i][0], P()[i][1]]);
     let usedMax = -1; P().forEach((p,i) => { if(used(i)) usedMax = i; });
     const rec = usedMax + 1 < P().length && !used(usedMax + 1) ? usedMax + 1 : -1;
-    const r = range(), c = conflictWith(r), mine = myDayLogs();
-    const hm = m => String(Math.floor(m/60)).padStart(2,"0") + ":" + String(m%60).padStart(2,"0");
+    const r = range(), c = conflictWith(r), ivs = myIvs(), mine = ivs.filter(v => v.l.date === S.date);
+    const hm = m => String(Math.floor(m/60) % 24).padStart(2,"0") + ":" + String(m%60).padStart(2,"0");
     const inBreak = m => CONFIG.TIME.breaks.some(([b0, b1]) => m >= toMin(b0) && m < toMin(b1));
-    const usedAt = (s, e) => mine.some(l => s < toMin(l.end) && toMin(l.start) < e);
-    // 오늘 쓴 시간 막대 (기본 08~20시, 범위 밖 일지가 있으면 넓힘)
-    let L = 480, R = 1200;
-    mine.concat(r ? [{ start:r[0], end:r[1] }] : []).forEach(l => { L = Math.min(L, Math.floor(toMin(l.start)/60)*60); R = Math.max(R, Math.ceil(toMin(l.end)/60)*60); });
-    const blk = (a, b, bg) => `<i style="left:${(a-L)/(R-L)*100}%;width:${(b-a)/(R-L)*100}%;background:${bg}"></i>`;
-    // 눈금: 8·10·12·13·15·17·18·20시 (막대 범위 안의 것만). 양 끝 글자는 막대 밖으로 나가지 않게 안쪽 정렬
-    const ticks = [8,10,12,13,15,17,18,20,22].map(h => h*60).filter(m => m >= L && m <= R);
-    const pos = m => (m-L)/(R-L)*100;
-    const bar = `<div class="tbar">${CONFIG.TIME.breaks.map(([a,b]) => blk(toMin(a), toMin(b), "var(--line)")).join("")}${mine.map(l => blk(toMin(l.start), toMin(l.end), "#8E8E93")).join("")}${r ? blk(toMin(r[0]), toMin(r[1]), c ? "var(--danger)" : "var(--blue)") : ""}${ticks.filter(m => m > L && m < R).map(m => `<b style="left:${pos(m)}%"></b>`).join("")}</div>
-      <div class="tax">${ticks.map(m => `<span style="left:${pos(m)}%;${m===L?"transform:none":m===R?"transform:translateX(-100%)":""}">${m/60}${m===R?"시":""}</span>`).join("")}</div>`;
-    const seg = `<div class="seg2"><button class="${S.direct?"":"on"}" data-a="tmode" data-v="slot">시간대 고르기</button><button class="${S.direct?"on":""}" data-a="tmode" data-v="direct">직접 입력</button></div>`;
+    const usedAt = (s, e) => ivs.some(v => s < v.e && v.s < e);
+    const NT = CONFIG.TIME.night, NF = toMin(NT.from);
+    const blkOf = (L, R) => (a, b, bg) => { a = Math.max(a, L); b = Math.min(b, R); return b > a ? `<i style="left:${(a-L)/(R-L)*100}%;width:${(b-a)/(R-L)*100}%;background:${bg}"></i>` : ""; };
+    // 쓴 시간 막대. 주간 탭은 08~20시(그날 일지가 범위 밖이면 넓힘), 야간 탭은 16시~익일 08시
+    let L = 480, R = 1200, ticks = [8,10,12,13,15,17,18,20,22];
+    if(S.night){ L = 960; R = 1440 + toMin(NT.endTo); ticks = [16,18,20,22,24,26,28,30,32]; }
+    else mine.concat(r ? [{ s:toMin(r[0]), e:endAbs(r[0], r[1]) }] : []).forEach(v => { L = Math.min(L, Math.floor(v.s/60)*60); R = Math.max(R, Math.ceil(v.e/60)*60); });
+    const blk = blkOf(L, R), pos = m => (m-L)/(R-L)*100;
+    ticks = ticks.map(h => h*60).filter(m => m >= L && m <= R);
+    const tlab = m => m === 1440 ? `0시<small style="font-size:11px"> 익일</small>` : `${(m/60)%24}${m===R?"시":""}`;
+    const bar = `<div style="position:relative"><div class="tbar">${CONFIG.TIME.breaks.map(([a,b]) => blk(toMin(a), toMin(b), "var(--line)")).join("")}${(S.night ? ivs : mine).map(v => blk(v.s, v.e, "#8E8E93")).join("")}${r ? blk(toMin(r[0]), endAbs(r[0], r[1]), c ? "var(--danger)" : (S.night ? "var(--niteSolid)" : "var(--blue)")) : ""}${ticks.filter(m => m > L && m < R).map(m => `<b style="left:${pos(m)}%"></b>`).join("")}</div>${S.night ? `<span class="tmid" style="left:${pos(1440)}%"></span>` : ""}</div>
+      <div class="tax">${ticks.map(m => `<span${m===1440?' class="md"':""} style="left:${pos(m)}%;${m===L?"transform:none":m===R?"transform:translateX(-100%)":""}">${tlab(m)}</span>`).join("")}</div>`;
+    const seg = `<div class="seg2 s3"><button class="${S.direct?"":"on"}" data-a="tmode" data-v="slot">시간대 고르기</button><button class="${S.direct&&!S.night?"on":""}" data-a="tmode" data-v="direct">직접 입력</button><button class="${S.night?"on nt":""}" data-a="tmode" data-v="night">🌙야간</button></div>`;
+    const nightTip = `<button class="tipb n" data-a="tmode" data-v="night"><span style="font-size:22px">🌙</span><span class="tx">${esc(NT.from.slice(0,2))}시 넘어서까지 일했나요?<br><span style="font-weight:500;font-size:16px">야간 탭에서 이어서 고르세요</span></span><span class="mr">야간 ›</span></button>`;
+    const dLbl = n => { const D = new Date((dayNum(S.date) + n) * 864e5); return `${D.getUTCMonth()+1}/${D.getUTCDate()} ${"일월화수목금토"[D.getUTCDay()]}`; };
+    const nextLbl = dLbl(1), fm = m => m && m < 60 ? m + "분" : fmtMin(m);
     let body = "";
     if(!S.direct){
       const slots = P().map((p,i) => used(i) ? "" : `<button class="it ${S.slots.includes(i)?"sel":""}" data-a="preset" data-v="${i}"><span class="sq" style="background:#FF950033">🕒</span><span class="tx">${p.join("~")}</span>${(i===rec&&!S.slots.length)?`<span class="pill rc">추천</span>`:`<span class="ck"></span>`}</button>`).join("");
       body = slots ? `<div class="grp">${slots}</div>` : `<div class="note">남은 시간대가 없어요. '직접 입력'으로 고르세요.</div>`;
-    } else {
+    } else if(!S.night){
       // 30분 단위 버튼(07:00~20:00): 오전/오후/저녁으로 묶음. 종료 시각은 그 직전 30분이 속한 묶음에 넣는다
-      const T0 = 420, T1 = 1200;
+      const T0 = 420, T1 = NF;
       const G = [["오전",T0,720],["오후",720,1050],["저녁",1050,T1]];
       const grid = (list, act, endMode) => G.map(([n,a,b]) => {
         const l = list.filter(m => { const k = endMode ? m - 30 : m; return k >= a && k < b; });
@@ -520,17 +557,48 @@ const STEP = {
         body = `<div class="tdone"><span>시작 ${esc(S.start)}</span><button data-a="tclr" data-v="start">변경</button></div>`;
         if(!S.end){
           const en = []; for(let m = toMin(S.start) + 30; m <= T1; m += 30){ if(usedAt(toMin(S.start), m)) break; if(!inBreak(m - 30)) en.push(m); }
-          body += `<div class="tq">② 몇 시에 끝났나요?</div>${grid(en, "ten", true)}`;
+          body += `<div class="tq">② 몇 시에 끝났나요?</div>${grid(en, "ten", true)}${nightTip}`;
         } else body += `<div class="tdone"><span>종료 ${esc(S.end)}</span><button data-a="tclr" data-v="end">변경</button></div>`;
+      }
+    } else {
+      // 야간 탭: 시작 startFrom~startTo, 종료는 익일 endTo까지. 자정 넘은 시간은 '익일' 표시
+      const NS0 = toMin(NT.startFrom), NS1 = toMin(NT.startTo), NE = 1440 + toMin(NT.endTo), SHOW = 1440 + toMin(NT.showTo);
+      const btn = (m, act) => m >= 1440 ? `<button class="tm" data-a="${act}" data-v="${hm(m)}">${hm(m)}<small>익일</small></button>`
+        : `<button class="${m >= NF ? "n" : ""}" data-a="${act}" data-v="${hm(m)}">${hm(m)}</button>`;
+      const grid = (G, list, act, endMode) => G.map(([n,a,b,cl]) => {
+        const l = list.filter(m => { const k = endMode ? m - 30 : m; return k >= a && k < b; });
+        return l.length ? `<div class="tgl ${cl}">${n}</div><div class="tg">${l.map(m => btn(m, act)).join("")}</div>` : "";
+      }).join("");
+      if(!S.start){
+        const st = []; for(let m = NS0; m <= NS1; m += 30) if(!inBreak(m) && !usedAt(m, m + 30)) st.push(m);
+        body = `<div class="tq">① 몇 시에 시작했나요?</div>${grid([["저녁 (주간)",NS0,NF,""],[`야간 ${NF/60}시~`,NF,1440,"n"]], st, "tst", false)}
+          <div class="note">시작은 그날 ${esc(NT.startTo)}까지. 자정 넘어 시작한 작업은 다음 날짜 일지로 써요.</div>`;
+      } else {
+        body = `<div class="tdone nt"><span>시작 ${esc(S.start)}</span><button data-a="tclr" data-v="start">변경</button></div>`;
+        if(!S.end){
+          const en = []; let more = false;
+          for(let m = toMin(S.start) + 30; m <= NE; m += 30){ if(usedAt(toMin(S.start), m)) break; if(inBreak(m - 30)) continue; if(m > SHOW && !nightMore){ more = true; break; } en.push(m); }
+          body += `<div class="tq">② 몇 시에 끝났나요?</div>${grid([["저녁 (주간)",0,NF,""],["야간",NF,1410,"n"],[`익일 새벽 (${nextLbl})`,1410,NE,"tm"]], en, "ten", true)}
+            ${more ? `<button class="lnk" style="margin-top:-4px" data-a="nmore">${hm(SHOW + 30)} ~ ${esc(NT.endTo)} 더 보기</button>` : ""}`;
+        } else {
+          const nx = toMin(S.end) < toMin(S.start), nm = nightTotal(), tm = totalMin();
+          body += `<div class="tdone nt"><span>${nx ? `<span class="tomb">익일</span>` : ""}종료 ${esc(S.end)}</span><button data-a="tclr" data-v="end">변경</button></div>
+            <div class="tq" style="font-size:19px">③ 야식·휴게로 쉰 시간은?</div>
+            <div class="brk">${NT.rests.map(v => `<button class="chip ${S.brk === v ? "sel" : ""}" data-a="tbrk" data-v="${v}">${v ? (v % 60 ? v + "분" : v/60 + "시간") : "없음"}</button>`).join("")}</div>`;
+          if(tm) body += `<div class="box glass row" style="margin-bottom:8px"><span class="l">이번 일지 합계</span><b>${fmtMin(tm)}</b></div>
+            <div class="split" style="margin-top:0"><div>주간 (~${NF/60}시)<b>${fm(tm - nm)}</b></div><div class="n">🌙 야간 (${NF/60}시~)<b>${fm(nm)}</b></div></div>
+            ${nx ? `<div class="note">${esc(nextLbl)} 00:00~${esc(S.end)}도 쓴 시간으로 잡혀서, 다음 날 일지와 겹치지 않게 막아요.</div>` : ""}`;
+        }
       }
     }
     let err = "";
-    if(c) err = `<div class="warn">선택한 시간(<b>${esc(r[0])} ~ ${esc(r[1])}</b>)은 쓸 수 없어요.<br>${esc(c.start)}~${esc(c.end)}에 이미 일지가 있어요. 시간을 고쳐 주세요.</div>`;
-    else if(S.direct && S.start && S.end && toMin(S.end) <= toMin(S.start)) err = `<div class="warn">종료 시간이 시작 시간보다 늦어야 해요.</div>`;
-    return `<h1>몇 시에 작업했나요?</h1><p class="sub">${S.direct ? "30분 단위로 시작과 종료를 차례로 눌러요." : "이어진 시간대는 함께 고를 수 있어요."}</p>
-      ${seg}<p class="sub" style="font-size:15px;margin:0 0 4px">오늘(${esc(S.date)}) 이미 쓴 시간은 회색이에요.</p>${bar}
+    if(c) err = `<div class="warn">선택한 시간(<b>${esc(r[0])} ~ ${esc(endTxt({ start:r[0], end:r[1] }))}</b>)은 쓸 수 없어요.<br>${c.date !== S.date ? esc(c.date) + " " : ""}${esc(c.start)}~${esc(endTxt(c))}에 이미 일지가 있어요. 시간을 고쳐 주세요.</div>`;
+    else if(S.direct && !S.night && S.start && S.end && toMin(S.end) <= toMin(S.start)) err = `<div class="warn">종료 시간이 시작 시간보다 늦어야 해요.</div>`;
+    const done = S.night && S.start && S.end && totalMin();
+    return `<h1>몇 시에 작업했나요?</h1><p class="sub">${S.night ? `${NF/60}시 이후 작업이에요. 자정을 넘기면 <b style="color:var(--tom)">익일</b> 시간을 골라요.` : S.direct ? "30분 단위로 시작과 종료를 차례로 눌러요." : "이어진 시간대는 함께 고를 수 있어요."}</p>
+      ${seg}<p class="sub" style="font-size:15px;margin:0 0 4px">${S.night ? `${esc(dLbl(0))} 16시 ~ ${esc(nextLbl)} ${esc(NT.endTo.slice(0,2))}시 · 쓴 시간은 회색` : `오늘(${esc(S.date)}) 이미 쓴 시간은 회색이에요.`}</p>${bar}
       ${body}${err}
-      <div class="box glass row"><span class="l">이번 일지 합계</span><b>${totalMin() ? fmtMin(totalMin()) : "-"}</b></div>`;
+      ${done ? "" : `<div class="box glass row"><span class="l">이번 일지 합계</span><b>${totalMin() ? fmtMin(totalMin()) : "-"}</b></div>`}`;
   },
   status(){
     return `<h1>작업이 끝났나요?</h1><p class="sub">하나만 고르세요.</p><div class="grp">${CONFIG.STATUSES.map(v =>
@@ -592,7 +660,7 @@ function renderLogs(){
   const html = mine.slice(0,100).map(l => {
     const head = l.date !== lastDate ? `<p class="sub" style="margin:14px 4px 6px;font-weight:600">${esc(l.date)}</p>` : ""; lastDate = l.date;
     return head + `<div class="grp" style="margin-bottom:8px"><button class="it" style="display:block" data-a="logopen" data-v="${esc(l.id)}"><div style="font-weight:600">${esc(l.yard)}-${esc(l.hull)}-${esc(l.equip)}</div>
-      <small>${esc(l.type)} · ${esc(l.start)}~${esc(l.end)} · ${esc(l.status)}${String(l.id).startsWith("대기-") ? " · 전송 대기" : ""}</small>
+      <small>${esc(l.type)} · ${esc(l.start)}~${esc(endTxt(l))}${nightMark(l)} · ${esc(l.status)}${String(l.id).startsWith("대기-") ? " · 전송 대기" : ""}</small>
       <div style="font-size:16px;color:var(--sub)">${esc((l.items||[]).join(", "))}</div></button></div>`;
   }).join("");
   show(`<div class="nav"><button class="back" data-a="home">‹ 홈</button><span></span><span class="sp"></span></div>
@@ -607,7 +675,7 @@ function renderLogDetail(){
   show(`<div class="nav"><button class="back" data-a="logs">‹ 목록</button><span></span><span class="sp"></span></div>
     <h1>일지 보기</h1><p class="sub">${esc(l.id)}${String(l.id).startsWith("대기-") ? " (전송 대기 중)" : ""}</p>
     <div class="grp">${row("작성일", l.date)}${row("프로젝트", `${l.yard}-${l.hull}-${l.equip}`)}${row("작업 구분", l.type)}${row("작업 항목", (l.items||[]).join(", "))}
-      ${row("작업 시간", `${l.start} ~ ${l.end}${l.hours ? " (" + fmtMin(Math.round((parseFloat(l.hours) || 0) * 60)) + ")" : ""}`)}${row("진행 상태", l.status)}${row("메모", l.detail)}</div>
+      ${row("작업 시간", `${l.start} ~ ${endTxt(l)}${nightMark(l)}${l.hours ? " (" + fmtMin(Math.round((parseFloat(l.hours) || 0) * 60)) + ")" : ""}`)}${row("진행 상태", l.status)}${row("메모", l.detail)}</div>
     ${ph.length ? `<p class="sub" style="margin:0 4px 8px;font-weight:600">사진 ${ph.length}장</p><div class="photos">${ph.map(u => `<a class="pho" href="${esc(u)}" target="_blank" rel="noopener">${driveThumb(u) ? `<img src="${esc(driveThumb(u))}" alt="사진" loading="lazy">` : "열기"}</a>`).join("")}</div>` : ""}
     <p class="note">제출한 일지는 앱에서 고칠 수 없어요. 수정이 필요하면 담당자에게 알려 주세요.</p>`, "");
 }
@@ -650,11 +718,12 @@ function buildPayload(){
   const r = range();
   return { pin:getPin(), clientId:S.clientId, date:S.date, writer:who.name, affil:who.affil, vendor:who.affil==="외주" ? (who.vendor||"") : "",
     yard:S.yard, hull:S.hull, equip:S.equip, type:S.type, items:S.items, start:r[0], end:r[1],
+    brk:S.direct && S.night ? S.brk : 0, night:Math.round(nightTotal()/60*100)/100,
     hours:hoursNum(), status:S.status, detail:S.memo.trim(), notes:"", photos:S.photos };
 }
 function toLog(p, id){
   return { id, date:p.date, writer:p.writer, affil:p.affil, vendor:p.vendor, yard:p.yard, hull:p.hull, equip:p.equip,
-    type:p.type, items:p.items, start:p.start, end:p.end, hours:p.hours, status:p.status, detail:p.detail, notes:p.notes };
+    type:p.type, items:p.items, start:p.start, end:p.end, brk:p.brk || 0, night:p.night || 0, hours:p.hours, status:p.status, detail:p.detail, notes:p.notes };
 }
 function rememberRecent(){
   const r = LS.get("wl_recent", []).filter(x => !(x.yard===S.yard && x.hull===S.hull && x.equip===S.equip));
@@ -761,10 +830,19 @@ document.addEventListener("click", async e => {
     case "pickproj": S.yard = t.dataset.y; S.hull = t.dataset.h; S.equip = t.dataset.e; saveDraft(); render(); break;
     case "toggle": { const i = S.items.indexOf(v); i < 0 ? S.items.push(v) : S.items.splice(i,1); saveDraft(); render(); break; }
     case "preset": toggleSlot(Number(v)); saveDraft(); render(); break;
-    case "tmode": if(S.direct !== (v === "direct")){ S.direct = v === "direct"; S.slots = []; S.start = ""; S.end = ""; saveDraft(); render(); } break;
+    case "tmode": {
+      const cur = S.night ? "night" : S.direct ? "direct" : "slot";
+      if(cur !== v){
+        // 직접 입력에서 고른 저녁 시작(18시 이후)은 야간 탭으로 넘어가도 그대로 둔다
+        const keep = v === "night" && cur === "direct" && S.start && toMin(S.start) >= toMin(CONFIG.TIME.night.startFrom) ? S.start : "";
+        S.direct = v !== "slot"; S.night = v === "night"; S.slots = []; S.start = keep; S.end = ""; S.brk = 0; nightMore = false; saveDraft(); render();
+      }
+    } break;
+    case "tbrk": S.brk = Number(v) || 0; saveDraft(); render(); break;
+    case "nmore": nightMore = true; render(); break;
     case "tst": S.start = v; S.end = ""; navAt = Date.now(); saveDraft(); render(); break;   // 종료 버튼이 같은 자리에 나오므로 겹친 터치 방지
     case "ten": S.end = v; saveDraft(); render(); break;
-    case "tclr": if(v === "start"){ S.start = ""; S.end = ""; } else S.end = ""; navAt = Date.now(); saveDraft(); render(); break;
+    case "tclr": if(v === "start"){ S.start = ""; S.end = ""; } else S.end = ""; S.brk = 0; nightMore = false; navAt = Date.now(); saveDraft(); render(); break;
     case "manage": manage = !manage; render(); break;
     case "additembtn": addMasterItem($("#additem").value); break;
     case "itemedit": {

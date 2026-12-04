@@ -96,7 +96,7 @@ function settleBuild_(logs, start, end) {
   ext.forEach(function (l) {
     var v = l.vendor || "(업체 미기재)";
     if (!V[v]) { V[v] = { w: {}, wk: [], m: 0, n: 0, dates: {} }; vk.push(v); }
-    var o = V[v], m = netMins_(l.start, l.end);
+    var o = V[v], m = mins_(l);
     if (!o.w[l.writer]) { o.w[l.writer] = { m: 0, n: 0, dates: {}, proj: {} }; o.wk.push(l.writer); }
     var w = o.w[l.writer];
     w.m += m; w.n++; w.dates[l.date] = (w.dates[l.date] || 0) + m;
@@ -203,7 +203,7 @@ function settleCsv_(t) {
   var lines = [["업체", "작업자", "날짜", "프로젝트", "작업구분", "작업항목", "시작", "종료", "MH", "상태"].join(",")];
   t.rows.forEach(function (l) {
     lines.push([l.vendor || "(업체 미기재)", l.writer, l.date, l.yard + "-" + l.hull + "-" + l.equip, l.type, (l.items || []).join(" / "),
-      l.start, l.end, stH_(netMins_(l.start, l.end)), l.status].map(q).join(","));
+      l.start, endTxt_(l), stH_(mins_(l)), l.status].map(q).join(","));
   });
   return "﻿" + lines.join("\r\n");   // BOM: 엑셀에서 한글이 깨지지 않게
 }
