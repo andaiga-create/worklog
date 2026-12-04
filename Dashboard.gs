@@ -74,7 +74,6 @@ function dbMins_(l) {
   if (!(e > s)) return 0;
   var m = e - s;
   DB_BREAKS.forEach(function (x) { m -= Math.max(0, Math.min(e, x[1]) - Math.max(s, x[0])); });
-  m -= Number(l.brk) || 0;   // 야간 야식·휴게
   return m > 0 ? m : 0;
 }
 function dbH_(m) { return m ? Math.round(m / 60 * 100) / 100 : ""; }

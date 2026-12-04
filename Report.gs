@@ -76,29 +76,28 @@ function sendReportForDate_(d, to) {
 // 시작~종료 시간에서 식사시간(점심 12:00~13:00, 저녁 17:30~18:00)과 겹치는 만큼을 뺀 분 (앱의 시수 계산과 같은 규칙)
 var REPORT_BREAKS = [[720, 780], [1050, 1080]];
 var NIGHT_FROM = 1200;   // 20:00 이후는 야간작업
-// 종료가 시작보다 이르면 다음 날(익일) 종료로 본다. brk: 야간 야식·휴게(분)
+// 종료가 시작보다 이르면 다음 날(익일) 종료로 본다
 function spanMins_(start, end) {
   var a = String(start).split(":"), b = String(end).split(":");
   var s = Number(a[0]) * 60 + Number(a[1]), e = Number(b[0]) * 60 + Number(b[1]);
   if (e < s) e += 1440;
   return [s, e];
 }
-function netMins_(start, end, brk) {
+function netMins_(start, end) {
   var x = spanMins_(start, end), s = x[0], e = x[1];
   if (!(e > s)) return 0;
   var m = e - s;
   REPORT_BREAKS.forEach(function (x) { m -= Math.max(0, Math.min(e, x[1]) - Math.max(s, x[0])); });
-  m -= Number(brk) || 0;
   return m > 0 ? m : 0;
 }
-// 그중 야간(20시 이후) 분. 야식·휴게는 야간에서 뺀다
-function nightMins_(start, end, brk) {
+// 그중 야간(20시 이후) 분
+function nightMins_(start, end) {
   var x = spanMins_(start, end), s = x[0], e = x[1];
   if (!(e > s)) return 0;
-  return Math.max(0, e - Math.max(s, NIGHT_FROM) - (Number(brk) || 0));
+  return Math.max(0, e - Math.max(s, NIGHT_FROM));
 }
-function mins_(l) { return netMins_(l.start, l.end, l.brk); }
-function nmins_(l) { return nightMins_(l.start, l.end, l.brk); }
+function mins_(l) { return netMins_(l.start, l.end); }
+function nmins_(l) { return nightMins_(l.start, l.end); }
 function endTxt_(l) { return (l.nextDay || (l.start && l.end && spanMins_(l.start, l.end)[1] >= 1440) ? "익일 " : "") + l.end; }
 function timeTxt_(l) { return esc_(l.start) + "~" + esc_(endTxt_(l)) + (nmins_(l) > 0 ? " 🌙" : ""); }
 
@@ -106,8 +105,8 @@ function timeTxt_(l) { return esc_(l.start) + "~" + esc_(endTxt_(l)) + (nmins_(l
 function recalcHours() {
   var sh = getLogSheet_(), last = sh.getLastRow();
   if (last < 2) return;
-  var vals = sh.getRange(2, 11, last - 1, 12).getDisplayValues();   // K 작업항목, L 시작, M 종료 … V 야간휴게
-  var out = vals.map(function (r) { return [String(Math.round(netMins_(r[1], r[2], r[11]) / 60 * 100) / 100)]; });
+  var vals = sh.getRange(2, 11, last - 1, 3).getDisplayValues();   // K 작업항목, L 시작, M 종료
+  var out = vals.map(function (r) { return [String(Math.round(netMins_(r[1], r[2]) / 60 * 100) / 100)]; });
   sh.getRange(2, 14, last - 1, 1).setValues(out);
   Logger.log(out.length + "행 다시 계산");
 }

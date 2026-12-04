@@ -25,10 +25,10 @@ var MASTER_TABS = {
 };
 
 // 작업일지 시트 헤더 ('클라이언트ID'는 중복 제출 방지용, S열 고정)
-// 야간작업: 야간시간(20시 이후 h), 익일종료(자정 넘겨 끝나면 '익일', 이때 종료는 다음 날 시각), 야간휴게(분, 야식·휴게로 뺀 시간)
+// 야간작업: 야간시간(20시 이후 h), 익일종료(자정 넘겨 끝나면 '익일', 이때 종료는 다음 날 시각)
 var LOG_HEADERS = ["일지ID","제출시각","작성일","작성자","소속","외주업체",
   "조선소","호선","장비명","작업구분","작업항목","시작","종료","작업시간",
-  "진행상태","세부작업","특이사항","사진링크","클라이언트ID","야간시간","익일종료","야간휴게"];
+  "진행상태","세부작업","특이사항","사진링크","클라이언트ID","야간시간","익일종료"];
 var LOG_CID_COL = 19;
 
 /* ===== 진입점 ===== */
@@ -208,7 +208,7 @@ function getLogSheet_() {
     // 예전 시트(7열이 함께작업자/외주작업자)는 해당 열을 지워 새 구조에 맞춘다
     var h7 = String(sh.getRange(1, 7).getValue());
     if (h7 === "함께작업자" || h7 === "외주작업자") sh.deleteColumn(7);
-    // 야간작업 열(T~V)이 없던 시트는 머리글을 채운다
+    // 야간작업 열(T~U)이 없던 시트는 머리글을 채운다
     var n = LOG_HEADERS.length - LOG_CID_COL;
     if (sh.getMaxColumns() < LOG_HEADERS.length) sh.insertColumnsAfter(sh.getMaxColumns(), LOG_HEADERS.length - sh.getMaxColumns());
     if (!String(sh.getRange(1, LOG_CID_COL + 1).getValue())) sh.getRange(1, LOG_CID_COL + 1, 1, n).setValues([LOG_HEADERS.slice(LOG_CID_COL)]).setFontWeight("bold");
@@ -252,14 +252,13 @@ function saveLog_(d) {
   var id = prefix + "-" + ("0" + (count + 1)).slice(-2);
 
   var links = savePhotos_(id, d.photos || []);
-  var brk = Math.max(0, Math.min(120, Number(d.brk) || 0));
   var nextDay = toMin(d.end) < toMin(d.start);
-  var nightH = Math.round(nightMins_(d.start, d.end, brk) / 60 * 100) / 100;
+  var nightH = Math.round(nightMins_(d.start, d.end) / 60 * 100) / 100;
 
   var row = [id, Utilities.formatDate(new Date(), "Asia/Seoul", "yyyy-MM-dd HH:mm:ss"), d.date, d.writer, d.affil,
     d.vendor || "", d.yard, d.hull, d.equip, d.type, (d.items || []).join(", "),
     d.start, d.end, d.hours, d.status, d.detail || "", d.notes || "", links.join("\n"), d.clientId || "",
-    nightH || "", nextDay ? "익일" : "", brk || ""];
+    nightH || "", nextDay ? "익일" : ""];
 
   var rng = sh.getRange(last + 1, 1, 1, LOG_HEADERS.length);
   rng.setNumberFormat("@");              // 날짜/숫자 자동 변환 방지
@@ -312,7 +311,7 @@ function rowToLog_(r) {
     yard: r[6], hull: String(r[7]), equip: r[8], type: r[9], items: split(r[10]),
     start: r[11], end: r[12], hours: r[13], status: r[14], detail: r[15], notes: r[16],
     photos: r[17] ? String(r[17]).split("\n").filter(Boolean) : [],
-    night: r[19] || "", nextDay: r[20] === "익일", brk: Number(r[21]) || 0
+    night: r[19] || "", nextDay: r[20] === "익일"
   };
 }
 
