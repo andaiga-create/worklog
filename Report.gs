@@ -68,7 +68,7 @@ function sendReportForDate_(d, to) {
   if (!day.length) return "skip: 일지 없음";
   if (!to.length) return "skip: 받는 사람 없음";
   var rep = buildReport_(d, day, all);
-  MailApp.sendEmail({ to: to.join(","), subject: rep.subject, htmlBody: rep.html, body: rep.subject, name: REPORT_SENDER, inlineImages: rep.images });
+  MailApp.sendEmail({ to: to.join(","), subject: rep.subject, htmlBody: rep.html, body: rep.subject, name: REPORT_SENDER, inlineImages: rep.images || {} });
   return "sent " + day.length + "건";
 }
 
@@ -107,17 +107,46 @@ function chip_(status) {
 function projKey_(l) { return l.yard + "-" + l.hull + "-" + l.equip; }
 function uniq_(arr) { var o = []; arr.forEach(function (x) { if (x && o.indexOf(x) < 0) o.push(x); }); return o; }
 
-/* ---------- 원형 그래프(이미지, Apps Script 내장 차트 사용) ---------- */
-var PIE_COLORS = ["#3b82f6", "#f59e0b", "#10b981", "#ef4444", "#8b5cf6", "#06b6d4", "#ec4899", "#9ca3af"];
-function makePie_(cid, pairs) {
-  try {
-    var dt = Charts.newDataTable().addColumn(Charts.ColumnType.STRING, "구분").addColumn(Charts.ColumnType.NUMBER, "MH");
-    pairs.forEach(function (p) { dt.addRow([p[0], Math.round(p[1] / 60 * 10) / 10]); });
-    var colors = pairs.map(function (p, i) { return PIE_COLORS[i % PIE_COLORS.length]; });
-    var chart = Charts.newPieChart().setDataTable(dt.build()).setDimensions(280, 200).setColors(colors)
-      .setLegendPosition(Charts.Position.NONE).setOption("pieSliceText", "percentage").setBackgroundColor("#fcfcfd").build();
-    return chart.getAs("image/png").setName(cid + ".png");
-  } catch (e) { Logger.log("원형 그래프 실패: " + e); return null; }   // 그래프가 실패해도 표만으로 보고서는 나간다
+/* ---------- 예측 대비 실적 막대 (HTML 표, 이미지 없음: Gmail·Outlook에서 깨지지 않음) ---------- */
+var BAR_W = 260;   // 막대 전체 폭(px)
+var BAR_ACT = "#1e40af", BAR_PRED = "#bfdbfe", BAR_OVER = "#dc2626", BAR_EMPTY = "#f3f4f6";
+// act·pred 는 시간(h). scale 은 같은 프로젝트 안에서 가장 긴 값(막대 길이 기준)
+function bar_(act, pred, scale) {
+  var px = function (v) { return scale > 0 ? Math.round(v / scale * BAR_W) : 0; };
+  var hasP = pred != null;   // 예측 0h 인데 실적이 있으면 전부 초과(적색)
+  var dark = hasP ? Math.min(act, pred) : act, light = hasP ? Math.max(0, pred - act) : 0, over = hasP ? Math.max(0, act - pred) : 0;
+  var seg = [[px(dark), BAR_ACT], [px(light), BAR_PRED], [px(over), BAR_OVER]].filter(function (x) { return x[0] >= 1; });
+  var used = seg.reduce(function (t, x) { return t + x[0]; }, 0);
+  if (used < BAR_W) seg.push([BAR_W - used, BAR_EMPTY]);
+  return '<table cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;width:' + BAR_W + 'px"><tr>' +
+    seg.map(function (x) { return '<td width="' + x[0] + '" bgcolor="' + x[1] + '" style="width:' + x[0] + 'px;height:12px;line-height:12px;font-size:1px;padding:0;background:' + x[1] + '">&nbsp;</td>'; }).join("") +
+    '</tr></table>';
+}
+function barLegend_() {
+  var dot = function (c, t) { return '<span style="display:inline-block;width:10px;height:10px;background:' + c + ';margin:0 4px 0 10px;vertical-align:-1px"></span>' + t; };
+  return dot(BAR_ACT, "실적") + dot(BAR_PRED, "예측(남은 시수)") + dot(BAR_OVER, "예측 초과");
+}
+function h1_(v) { return Math.round(v * 10) / 10; }
+
+/* ---------- 완료 처리 후보 ---------- */
+var REPORT_DONE_IDLE_DAYS = 14;   // 마지막 일지 뒤 이만큼 일지가 없고
+var REPORT_DONE_LAST = /^(포장|물류)$/;   // 마지막 작업구분이 포장·물류이거나
+var REPORT_DONE_ITEMS = /상차|출고|출하/;   // 마지막 작업항목에 상차·출고·출하가 있으면 후보
+function doneCandidates_(all, d) {
+  var state = {};
+  try { prReadProjects_().forEach(function (p) { state[p.label] = p.state; }); } catch (e) { return []; }   // Predict.gs 가 없으면 생략
+  var last = {}, sum = {};
+  all.forEach(function (l) {
+    if (!l.date || l.date > d) return;
+    var k = projKey_(l);
+    sum[k] = (sum[k] || 0) + mins_(l);
+    if (!last[k] || l.date > last[k].date || (l.date === last[k].date && String(l.end) > String(last[k].end))) last[k] = l;
+  });
+  var cut = rpShift_(d, -REPORT_DONE_IDLE_DAYS);
+  return Object.keys(last).filter(function (k) {
+    var l = last[k];
+    return state[k] && state[k] !== "완료" && l.date <= cut && (REPORT_DONE_LAST.test(l.type) || REPORT_DONE_ITEMS.test((l.items || []).join(",") + l.detail));
+  }).sort().map(function (k) { return { key: k, l: last[k], m: sum[k] }; });
 }
 
 /* ---------- HTML 조각 ---------- */
@@ -221,7 +250,8 @@ function buildReport_(d, day, all) {
 
   // 프로젝트별 작업 상세
   h += sec_("프로젝트별 작업 상세");
-  var images = {}, pieN = 0;
+  var fmap = {}, typeOrder = [];
+  try { fmap = getForecastMap_(); typeOrder = prTypeOrder_(); } catch (e) {}   // Predict.gs 가 없으면 예측 없이 실적만
   projKeys.forEach(function (k) {
     var rows = day.filter(function (l) { return projKey_(l) === k; });
     rows.sort(function (a, b) {
@@ -246,39 +276,55 @@ function buildReport_(d, day, all) {
     });
     h += '</table>';
 
-    // 작업구분별 누적 MH (착수일부터 보고일까지, 해당 프로젝트 전체 일지) - 카드 아래쪽, 표 + 원형 그래프
-    var cum = {}, order = [], first = "9999", total = 0;
+    // 작업구분별 예측 대비 실적 (착수일부터 보고일까지 누적) - 카드 아래쪽, 표 + 막대
+    var cum = {}, first = "9999";
     all.forEach(function (l) {
       if (projKey_(l) !== k || l.date > d) return;
       var t = l.type || "미분류";
-      if (!cum[t]) { cum[t] = { m: 0, day: 0, dates: {}, who: {} }; order.push(t); }
+      if (!cum[t]) cum[t] = { m: 0, day: 0, dates: {}, who: {} };
       var m = mins_(l);
-      cum[t].m += m; total += m;
+      cum[t].m += m;
       cum[t].dates[l.date] = 1; cum[t].who[l.writer] = 1;
       if (l.date === d) cum[t].day += m;
       if (l.date < first) first = l.date;
     });
-    order.sort(function (a2, b2) { return cum[b2].m - cum[a2].m; });
-    var allWho = {}, dayTot = 0;
-    // 이미지 이름은 자릿수를 같게 한다(pie101, pie102 …). pie1 과 pie10 처럼 앞부분이 겹치면 일부 그룹웨어에서 그림이 본문과 분리된다
-    var cid = "pie" + (100 + (++pieN)), pie = makePie_(cid, order.map(function (t) { return [t, cum[t].m]; }));
-    if (pie) images[cid] = pie;
-
-    h += '<div style="padding:8px 12px;border-top:1px solid #d1d5db;background:#fcfcfd"><div style="font-size:12px;color:#6b7280;margin-bottom:4px">작업구분별 누적 MH · ' + d + ' 기준 (최초 일지 ' + first + ' ~)</div>' +
-      '<table style="width:100%;border-collapse:collapse"><tr><td style="vertical-align:top;padding:0">' +
-      '<table style="width:100%;border-collapse:collapse"><tr>' + th_("작업구분", ";width:140px") + th_("누적 MH", ";text-align:right;width:100px") + th_("비중", ";text-align:right;width:70px") +
-      th_("전일 MH", ";text-align:right;width:90px") + th_("작업일수", ";text-align:right;width:80px") + th_("참여인원", ";text-align:right;width:80px") + '</tr>';
-    order.forEach(function (t, i) {
-      var c = cum[t], pct = total ? Math.round(c.m / total * 100) : 0;
-      Object.keys(c.who).forEach(function (w) { allWho[w] = 1; });
-      dayTot += c.day;
-      h += '<tr>' + td_('<span style="display:inline-block;width:10px;height:10px;border-radius:5px;background:' + PIE_COLORS[i % PIE_COLORS.length] + ';margin-right:6px"></span>' + esc_(t)) +
-        td_("<b>" + mh_(c.m) + "</b>", ";text-align:right") + td_(pct + "%", ";text-align:right") + td_(c.day ? "+" + mh_(c.day) : "-", ";text-align:right;color:#1e40af") +
-        td_(Object.keys(c.dates).length + "일", ";text-align:right") + td_(Object.keys(c.who).length + "명", ";text-align:right") + '</tr>';
+    var fc = fmap[k] || {};
+    var order = typeOrder.filter(function (t) { return cum[t] || (fc[t] && fc[t].pred > 0); });
+    Object.keys(cum).concat(Object.keys(fc)).forEach(function (t) { if (order.indexOf(t) < 0 && (cum[t] || fc[t].pred > 0)) order.push(t); });
+    var rowsT = order.map(function (t) {
+      var c = cum[t] || { m: 0, day: 0, dates: {}, who: {} };
+      return { t: t, c: c, act: c.m / 60, pred: fc[t] && fc[t].pred != null ? fc[t].pred : null };
     });
-    h += '<tr>' + td_("<b>합계</b>", ";border-bottom:0") + td_("<b>" + mh_(total) + "</b>", ";text-align:right;border-bottom:0") + td_("100%", ";text-align:right;border-bottom:0") +
-      td_("<b>+" + mh_(dayTot) + "</b>", ";text-align:right;color:#1e40af;border-bottom:0") + td_("-", ";text-align:right;border-bottom:0") + td_(Object.keys(allWho).length + "명", ";text-align:right;border-bottom:0") + '</tr></table>' +
-      '</td>' + (pie ? '<td style="width:300px;vertical-align:middle;text-align:center;padding:0 0 0 12px"><img src="cid:' + cid + '" width="280" height="200" alt="작업구분별 비중" style="display:block"></td>' : '') + '</tr></table></div>';
+    var scale = 0, totA = 0, totP = 0, anyP = false, dayTot = 0, allWho = {};
+    rowsT.forEach(function (r) {
+      scale = Math.max(scale, r.act, r.pred || 0); totA += r.act; dayTot += r.c.day;
+      if (r.pred != null) { totP += r.pred; anyP = true; }
+      Object.keys(r.c.who).forEach(function (w) { allWho[w] = 1; });
+    });
+    var basis = ""; Object.keys(fc).some(function (t) { if (fc[t].basis && fc[t].n) { basis = fc[t].basis; return true; } return false; });
+
+    h += '<div style="padding:8px 12px;border-top:1px solid #d1d5db;background:#fcfcfd">' +
+      '<table style="width:100%;border-collapse:collapse"><tr><td style="font-size:12px;color:#6b7280;padding:0 0 4px">작업구분별 예측 대비 실적 · ' + d + ' 기준 (최초 일지 ' + first + ' ~)</td>' +
+      '<td style="font-size:11.5px;color:#6b7280;text-align:right;padding:0 0 4px;white-space:nowrap">' + barLegend_() + '</td></tr></table>' +
+      '<table style="width:100%;border-collapse:collapse"><tr>' + th_("작업구분", ";width:120px") + th_("예측 대비 실적", ";width:" + (BAR_W + 18) + "px") +
+      th_("실적 / 예측", ";text-align:right;width:130px") + th_("진척", ";text-align:right;width:60px") + th_("전일 MH", ";text-align:right;width:80px") +
+      th_("작업일수", ";text-align:right;width:70px") + th_("참여인원", ";text-align:right;width:70px") + th_("") + '</tr>';
+    rowsT.forEach(function (r) {
+      var pct = r.pred ? Math.round(r.act / r.pred * 100) : null;
+      h += '<tr>' + td_(esc_(r.t)) + td_(bar_(r.act, r.pred, scale)) +
+        td_("<b>" + h1_(r.act) + "</b>" + (r.pred != null ? ' <span style="color:#6b7280">/ ' + h1_(r.pred) + 'h</span>' : ' <span style="color:#9ca3af">/ 예측 없음</span>'), ";text-align:right") +
+        td_(pct == null ? "-" : pct + "%", ";text-align:right" + (pct > 100 ? ";color:#dc2626;font-weight:bold" : "")) +
+        td_(r.c.day ? "+" + mh_(r.c.day) : "-", ";text-align:right;color:#1e40af") +
+        td_(Object.keys(r.c.dates).length ? Object.keys(r.c.dates).length + "일" : "-", ";text-align:right") +
+        td_(Object.keys(r.c.who).length ? Object.keys(r.c.who).length + "명" : "-", ";text-align:right") + td_("") + '</tr>';
+    });
+    var tpct = anyP && totP ? Math.round(totA / totP * 100) : null;
+    h += '<tr>' + td_("<b>합계</b>", ";border-bottom:0") + td_(anyP ? bar_(totA, totP, Math.max(totA, totP)) : "", ";border-bottom:0") +
+      td_("<b>" + h1_(totA) + "</b>" + (anyP ? ' <span style="color:#6b7280">/ ' + h1_(totP) + 'h</span>' : ""), ";text-align:right;border-bottom:0") +
+      td_(tpct == null ? "-" : "<b>" + tpct + "%</b>", ";text-align:right;border-bottom:0" + (tpct > 100 ? ";color:#dc2626" : "")) +
+      td_("<b>+" + mh_(dayTot) + "</b>", ";text-align:right;color:#1e40af;border-bottom:0") + td_("-", ";text-align:right;border-bottom:0") +
+      td_(Object.keys(allWho).length + "명", ";text-align:right;border-bottom:0") + td_("", ";border-bottom:0") + '</tr></table>' +
+      (basis ? '<div style="font-size:11.5px;color:#9ca3af;margin-top:4px">예측 근거: ' + esc_(basis) + '</div>' : "") + '</div>';
     h += '</div>';
   });
 
@@ -300,8 +346,20 @@ function buildReport_(d, day, all) {
   h += '<tr>' + td_("<b>합계</b>", ";border-bottom:0") + td_("", ";border-bottom:0") + td_("<b>" + writers.length + "명</b>", ";text-align:right;border-bottom:0") + td_("<b>" + day.length + "건</b>", ";text-align:right;border-bottom:0") +
     td_("<b>" + hh_(totMin) + "</b>", ";text-align:right;border-bottom:0") + td_("", ";border-bottom:0") + '</tr></table>';
 
+  // 완료 처리 후보 (프로젝트 탭 상태를 '완료'로 바꾸면 앱 목록에서 빠지고 예측 학습에 쓰인다)
+  var cands = doneCandidates_(all, d);
+  if (cands.length) {
+    h += sec_("완료 처리 후보 <span style=\"font-size:12px;font-weight:normal;color:#6b7280\">" + REPORT_DONE_IDLE_DAYS + "일 이상 일지 없음 · 마지막 작업이 포장/물류/상차 · " + cands.length + "건</span>") +
+      '<table style="width:100%;border-collapse:collapse"><tr>' + th_("프로젝트", ";width:200px") + th_("마지막 일지", ";width:110px") + th_("마지막 작업") + th_("누적 MH", ";text-align:right;width:90px") + '</tr>';
+    cands.forEach(function (c) {
+      h += '<tr>' + td_("<b>" + esc_(c.key) + "</b>") + td_(esc_(c.l.date)) + td_(esc_(c.l.type + " · " + (c.l.items || []).join(", ")), ";white-space:normal") +
+        td_(mh_(c.m), ";text-align:right") + '</tr>';
+    });
+    h += '</table><div style="font-size:12px;color:#6b7280;margin-top:4px">끝난 프로젝트면 시트 \'프로젝트\' 탭에서 상태를 \'완료\'로 바꿔 주세요. 앱 목록에서 빠지고 시수 예측 학습에 쓰입니다.</div>';
+  }
+
   var url = ""; try { url = SpreadsheetApp.getActiveSpreadsheet().getUrl(); } catch (e2) {}
   h += '<div style="font-size:12.5px;color:#6b7280;border-top:1px solid #e5e7eb;padding-top:10px;margin-top:18px">시수와 MH는 시작~종료 시간에서 식사시간(12:00~13:00, 17:30~18:00)을 뺀 값입니다. 받는 사람은 시트의 \'' + REPORT_TAB + '\' 탭에서 바꿀 수 있습니다.' + (url ? ' · <a href="' + url + '" style="color:#1e40af">시트 열기</a>' : '') + '</div>';
   h += '</div>';
-  return { subject: subject, html: h, images: images };
+  return { subject: subject, html: h, images: {} };
 }
