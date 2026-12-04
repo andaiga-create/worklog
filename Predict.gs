@@ -4,6 +4,8 @@
    - 예측 대상: 상태=진행 인 프로젝트
    - 같은 장비종류의 완료 실적이 없으면 예측하지 않는다(빈 칸)
    - 결과: '시수예측' 탭(프로젝트×작업구분), '시수기준' 탭(장비종류×작업구분 근거 요약)
+   - 4단계: 예측이 있던 프로젝트가 완료되면 '예측평가' 탭에 기록하고, '예측정확도' 탭에 오차를 모은다.
+     같은 장비종류×작업구분 평가가 PR_BIAS_MIN 건 이상이면 반복되는 편차의 절반을 다음 예측에 곱한다(보정계수)
    - Forecast.gs 의 refreshProjectInfo(매일 07시) 끝에서 자동으로 돌고, 메뉴 '작업일지 > 시수 예측 갱신'으로도 돈다
 
    계산 (작업구분마다)
@@ -20,16 +22,29 @@ var PR_SIZE_EXP = 0.6;        // 규모가 2배면 시수 2^0.6 ≈ 1.5배
 var PR_LEARN_RATE = 0.85;     // 같은 장비 여러 대: 대수가 2배가 될 때마다 대당 시수 85%
 var PR_RECENT_DECAY = 0.7;    // 최근 완료 순위가 하나 내려갈 때마다 가중치 70%
 var PR_SAME_SPEC_W = 3;       // 규모지수가 같은(동일 규격) 근거는 3배 가중
+// 4단계 평가·보정
+var PR_EVAL_TAB = "예측평가";      // 완료된 프로젝트의 예측 vs 실적 (한 번 기록하면 그대로 둔다)
+var PR_ACC_TAB = "예측정확도";     // 장비종류×작업구분 정확도 요약 (매번 다시 계산)
+var PR_BIAS_MIN = 3;          // 같은 장비종류×작업구분 평가가 3건 이상 쌓이면 보정 시작
+var PR_BIAS_STRENGTH = 0.5;   // 반복 편차의 절반만 반영(완료 실적이 근거에도 들어가므로 과보정 방지)
+var PR_BIAS_RANGE = [0.67, 1.5];   // 보정계수 한도
 
 /* ---------- 실행 진입점 ---------- */
 function refreshForecast() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var projs = prReadProjects_();
   var logs = readLogs_();
-  var res = prBuild_(projs, logs, prTypeOrder_());
+  // 4단계: 이번에 완료된 프로젝트를 이전 예측과 비교해 평가 탭에 남기고, 쌓인 평가로 보정계수를 만든다
+  var newEval = prEvaluate_(prReadSheet_(ss, PR_FORECAST_TAB, 9), prReadSheet_(ss, PR_EVAL_TAB, 10), projs, prActuals_(logs).act,
+    Utilities.formatDate(new Date(), "Asia/Seoul", "yyyy-MM-dd"));
+  prAppendEval_(ss, newEval);
+  var evalRows = prReadSheet_(ss, PR_EVAL_TAB, 10);
+  var acc = prAccuracy_(evalRows);
+  var res = prBuild_(projs, logs, prTypeOrder_(), acc.bias);
   prWriteForecast_(ss, res.forecast);
   prWriteBase_(ss, res.base);
-  return res.forecast.length + "행 예측";
+  prWriteAccuracy_(ss, acc.rows);
+  return res.forecast.length + "행 예측, 새 평가 " + newEval.length + "행";
 }
 
 // 다른 파일(Report.gs 등)에서 쓰기: { "조선소-호선-장비": { 작업구분: { pred, actual, n, basis } } }
@@ -115,9 +130,8 @@ function prQtyFactor_(n) {
   return s;
 }
 
-function prBuild_(projs, logs, typeOrder) {
-  var r1 = function (x) { return Math.round(x * 10) / 10; };
-  // 프로젝트별 작업구분별 실적 MH, 마지막 일지 날짜
+// 프로젝트별 작업구분별 실적 MH(h), 마지막 일지 날짜
+function prActuals_(logs) {
   var act = {}, lastDate = {};
   logs.forEach(function (l) {
     if (!l.date || !l.yard) return;
@@ -126,6 +140,13 @@ function prBuild_(projs, logs, typeOrder) {
     (act[k] = act[k] || {})[t] = (act[k][t] || 0) + m;
     if (!lastDate[k] || l.date > lastDate[k]) lastDate[k] = l.date;
   });
+  return { act: act, lastDate: lastDate };
+}
+
+function prBuild_(projs, logs, typeOrder, bias) {
+  var r1 = function (x) { return Math.round(x * 10) / 10; };
+  var A = prActuals_(logs), act = A.act, lastDate = A.lastDate;
+  bias = bias || {};
   var types = typeOrder.slice();
   Object.keys(act).forEach(function (k) { Object.keys(act[k]).forEach(function (t) { if (types.indexOf(t) < 0) types.push(t); }); });
 
@@ -172,6 +193,8 @@ function prBuild_(projs, logs, typeOrder) {
         pred = r1(sv / sw * prQtyFactor_(p.qty));
         basis = p.type + " 완료 " + n + "건" + (same ? " (동일 규격 " + same + ")" : "") + (scaled < n ? " · 규모 보정 " + scaled + "/" + n : "") +
           (p.qty > 1 ? " · " + p.qty + "대" : "") + " · " + list.slice(0, 3).map(function (s) { return s.label; }).join(", ");
+        var bf = bias[p.type + "|" + t];
+        if (bf && pred != null && bf !== 1) { pred = r1(pred * bf); basis += " · 평가 보정 ×" + bf.toFixed(2); }
       } else {
         basis = p.type ? "같은 장비종류(" + p.type + ") 완료 실적 없음" : "장비종류 없음";
       }
@@ -179,4 +202,79 @@ function prBuild_(projs, logs, typeOrder) {
     });
   });
   return { forecast: forecast, base: base };
+}
+
+/* ---------- 4단계: 평가·보정 ---------- */
+function prReadSheet_(ss, name, cols) {
+  var sh = ss.getSheetByName(name);
+  if (!sh || sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, cols).getDisplayValues().filter(function (r) { return r[0] || r[1]; });
+}
+
+// prevForecast: '시수예측' 탭 행 [프로젝트, 작업구분, 예측, 실적, 진척, 근거 수, 근거, 계산일, 최초 예측]
+// evalRows: '예측평가' 탭 행 [평가일, 프로젝트, 장비종류, 작업구분, 최초 예측, 마지막 예측, 실적, 차이, 실적/최초, 근거]
+// 상태가 '완료'로 바뀌었고 예측이 있었던 프로젝트 중 아직 평가하지 않은 것만 새 평가 행으로 만든다
+function prEvaluate_(prevForecast, evalRows, projs, act, today) {
+  var done = {}, typeOf = {};
+  projs.forEach(function (p) { if (p.state === "완료") done[p.label] = 1; typeOf[p.label] = p.type; });
+  var already = {};
+  evalRows.forEach(function (r) { already[r[1]] = 1; });
+  var r1 = function (x) { return Math.round(x * 10) / 10; };
+  var out = [];
+  prevForecast.forEach(function (r) {
+    var label = r[0], t = r[1], first = fcNum_(r[8]), last = fcNum_(r[2]);
+    if (!done[label] || already[label] || first == null || first === "" ) return;
+    var a = r1(((act[label] || {})[t]) || 0);
+    out.push([today, label, typeOf[label] || "", t, first, last == null ? "" : last, a, r1(a - first),
+      first > 0 ? Math.round(a / first * 100) / 100 : "", r[6]]);
+  });
+  return out;
+}
+
+function prAppendEval_(ss, rows) {
+  var sh = ss.getSheetByName(PR_EVAL_TAB);
+  if (!sh) {
+    sh = ss.insertSheet(PR_EVAL_TAB);
+    sh.getRange(1, 1, 1, 10).setValues([["평가일", "프로젝트", "장비종류", "작업구분", "최초 예측 MH", "마지막 예측 MH", "실적 MH", "차이(실적-최초)", "실적/최초", "예측 근거"]])
+      .setFontWeight("bold").setBackground("#f3f4f6");
+    sh.setFrozenRows(1); sh.setColumnWidth(2, 190); sh.setColumnWidth(10, 420);
+  }
+  if (rows.length) sh.getRange(sh.getLastRow() + 1, 1, rows.length, 10).setValues(rows);
+}
+
+// 장비종류×작업구분 정확도와 보정계수. 비율은 실적/최초 예측(1보다 크면 예측이 작았던 것)
+function prAccuracy_(evalRows) {
+  var g = {}, order = [];
+  evalRows.forEach(function (r) {
+    var first = fcNum_(r[4]), a = fcNum_(r[6]);
+    if (!r[2] || !(first > 0) || a == null) return;
+    var k = r[2] + "|" + r[3];
+    if (!g[k]) { g[k] = { type: r[2], work: r[3], ratios: [], ape: [], projs: [] }; order.push(k); }
+    var ratio = Math.min(5, Math.max(0.2, a / first));
+    g[k].ratios.push(ratio); g[k].ape.push(Math.abs(a - first) / first);
+    if (g[k].projs.indexOf(r[1]) < 0) g[k].projs.push(r[1]);
+  });
+  var bias = {}, rows = [];
+  order.sort().forEach(function (k) {
+    var o = g[k], n = o.ratios.length;
+    var gm = Math.exp(o.ratios.reduce(function (s, x) { return s + Math.log(x); }, 0) / n);
+    var mape = o.ape.reduce(function (s, x) { return s + x; }, 0) / n;
+    var f = 1;
+    if (n >= PR_BIAS_MIN) f = Math.min(PR_BIAS_RANGE[1], Math.max(PR_BIAS_RANGE[0], Math.pow(gm, PR_BIAS_STRENGTH)));
+    f = Math.round(f * 100) / 100;
+    if (f !== 1) bias[k] = f;
+    rows.push([o.type, o.work, n, Math.round(mape * 100) + "%", Math.round(gm * 100) / 100,
+      gm > 1.1 ? "예측이 작음" : gm < 0.9 ? "예측이 큼" : "적정", n >= PR_BIAS_MIN ? f : "(" + PR_BIAS_MIN + "건부터)", o.projs.slice(-5).join(", ")]);
+  });
+  return { bias: bias, rows: rows };
+}
+
+function prWriteAccuracy_(ss, rows) {
+  var sh = ss.getSheetByName(PR_ACC_TAB) || ss.insertSheet(PR_ACC_TAB);
+  var head = ["장비종류", "작업구분", "평가 건수", "평균 오차율", "실적/예측(기하평균)", "경향", "적용 보정계수", "평가 프로젝트(최근)"];
+  sh.clear();
+  sh.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight("bold").setBackground("#f3f4f6");
+  if (rows.length) sh.getRange(2, 1, rows.length, head.length).setValues(rows);
+  else sh.getRange(2, 1).setValue("아직 평가된 프로젝트가 없습니다. 예측이 나온 프로젝트를 '완료'로 바꾸면 다음 갱신 때 평가됩니다.");
+  sh.setFrozenRows(1); sh.setColumnWidth(1, 200); sh.setColumnWidth(8, 360);
 }
