@@ -16,7 +16,7 @@ var MY_LOG_LIMIT = 100;
 var MASTER_TABS = {
   // 진행 중인 [조선소-호선-장비] 한 줄이 프로젝트 하나
   // 진행 중인 프로젝트 한 줄 = "조선소-호선-장비" (예: HHI-8123-크레인). 앱이 앞에서 두 번째 '-'까지만 나눠 인식한다
-  projects:{ tab: "프로젝트", cols: { label: "프로젝트", part: "품명" } },   // B열 '품명'은 검색용(없어도 됨)
+  projects:{ tab: "프로젝트", cols: { label: "프로젝트", part: "품명", state: "상태" } },   // B열 '품명'은 검색용(없어도 됨). '상태'가 '완료'면 앱 목록에서 빠진다(Forecast.gs)
   staff:   { tab: "작업자",   cols: { name: "이름" } },                          // 직영 작업자
   vendorRows: { tab: "외주업체", cols: { vendor: "업체명", name: "작업자명" } },  // 업체명 - 작업자명 (한 줄에 한 명)
   items:   { tab: "작업항목", cols: { type: "작업구분", name: "항목명" } },
@@ -34,7 +34,11 @@ function doGet(e) {
   var p = (e && e.parameter) || {};
   if (!checkPin_(p.pin)) return json_({ error: "unauthorized" });
   try {
-    if (p.action === "master") return json_(getMaster_());
+    if (p.action === "master") {
+      var mst = getMaster_();
+      mst.projects = mst.projects.filter(function (pr) { return !pr.done; });   // 완료 프로젝트는 앱 목록에서 숨김
+      return json_(mst);
+    }
     if (p.action === "mylogs") return json_({ logs: getMyLogs_(p.writer) });
     if (p.action === "myinsp") return json_({ items: getMyInsp_(p.writer) });
     if (p.action === "export") return json_({ logs: readLogs_().filter(function (l) { return (!p.from || l.date >= p.from) && (!p.to || l.date <= p.to); }) });
@@ -103,9 +107,10 @@ function getMaster_() {
     if (!m) return;
     var k = m[1] + "|" + m[2] + "|" + m[3];
     if (!seen[k]) {
-      seen[k] = { yard: m[1], yardName: m[1], hull: m[2], owner: "", name: m[3], code: "", serial: "", parts: [] };
+      seen[k] = { yard: m[1], yardName: m[1], hull: m[2], owner: "", name: m[3], code: "", serial: "", parts: [], done: true };
       projs.push(seen[k]);
     }
+    if (r.state !== "완료") seen[k].done = false;   // 같은 프로젝트의 모든 줄이 '완료'일 때만 완료
     if (r.part && seen[k].parts.indexOf(r.part) < 0) seen[k].parts.push(r.part);
   });
   out.projects = projs;
@@ -118,7 +123,7 @@ function getMaster_() {
       .map(function (r) { return { name: r.name, affil: "외주", vendor: r.vendor }; }));
   out.vendors = vendorNames.map(function (n) { return { name: n }; });
   out.tips = out.tips.filter(function (t) { return t.title; });
-  out.ver = "2026-12-01-tips";   // 배포된 코드 버전 확인용(주소로 master를 열어 ver가 보이면 최신)
+  out.ver = "2026-12-04-forecast1";   // 배포된 코드 버전 확인용(주소로 master를 열어 ver가 보이면 최신)
   delete out.staff;
   delete out.vendorRows;
   return out;
