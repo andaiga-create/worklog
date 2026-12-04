@@ -75,21 +75,37 @@ function sendReportForDate_(d, to) {
 /* ---------- 계산 도우미 ---------- */
 // 시작~종료 시간에서 식사시간(점심 12:00~13:00, 저녁 17:30~18:00)과 겹치는 만큼을 뺀 분 (앱의 시수 계산과 같은 규칙)
 var REPORT_BREAKS = [[720, 780], [1050, 1080]];
-function netMins_(start, end) {
+var NIGHT_FROM = 1200;   // 20:00 이후는 야간작업
+// 종료가 시작보다 이르면 다음 날(익일) 종료로 본다
+function spanMins_(start, end) {
   var a = String(start).split(":"), b = String(end).split(":");
   var s = Number(a[0]) * 60 + Number(a[1]), e = Number(b[0]) * 60 + Number(b[1]);
+  if (e < s) e += 1440;
+  return [s, e];
+}
+function netMins_(start, end) {
+  var x = spanMins_(start, end), s = x[0], e = x[1];
   if (!(e > s)) return 0;
   var m = e - s;
   REPORT_BREAKS.forEach(function (x) { m -= Math.max(0, Math.min(e, x[1]) - Math.max(s, x[0])); });
   return m > 0 ? m : 0;
 }
+// 그중 야간(20시 이후) 분
+function nightMins_(start, end) {
+  var x = spanMins_(start, end), s = x[0], e = x[1];
+  if (!(e > s)) return 0;
+  return Math.max(0, e - Math.max(s, NIGHT_FROM));
+}
 function mins_(l) { return netMins_(l.start, l.end); }
+function nmins_(l) { return nightMins_(l.start, l.end); }
+function endTxt_(l) { return (l.nextDay || (l.start && l.end && spanMins_(l.start, l.end)[1] >= 1440) ? "익일 " : "") + l.end; }
+function timeTxt_(l) { return esc_(l.start) + "~" + esc_(endTxt_(l)) + (nmins_(l) > 0 ? " 🌙" : ""); }
 
 // 이미 쌓인 일지의 '작업시간' 열(N열)을 식사시간 제외 규칙으로 다시 계산한다: 편집기에서 ▶ 한 번 실행
 function recalcHours() {
   var sh = getLogSheet_(), last = sh.getLastRow();
   if (last < 2) return;
-  var vals = sh.getRange(2, 11, last - 1, 3).getValues();   // K 작업항목, L 시작, M 종료
+  var vals = sh.getRange(2, 11, last - 1, 3).getDisplayValues();   // K 작업항목, L 시작, M 종료
   var out = vals.map(function (r) { return [String(Math.round(netMins_(r[1], r[2]) / 60 * 100) / 100)]; });
   sh.getRange(2, 14, last - 1, 1).setValues(out);
   Logger.log(out.length + "행 다시 계산");
@@ -111,20 +127,22 @@ function uniq_(arr) { var o = []; arr.forEach(function (x) { if (x && o.indexOf(
 var BAR_W = 260;   // 막대 전체 폭(px)
 var BAR_ACT = "#1e40af", BAR_PRED = "#bfdbfe", BAR_OVER = "#dc2626", BAR_EMPTY = "#f3f4f6";
 // act·pred 는 시간(h). scale 은 같은 프로젝트 안에서 가장 긴 값(막대 길이 기준)
-function bar_(act, pred, scale) {
+var BAR_NIGHT = "#5856D6";   // 실적 중 야간작업 부분
+function bar_(act, pred, scale, night) {
   var px = function (v) { return scale > 0 ? Math.round(v / scale * BAR_W) : 0; };
   var hasP = pred != null;   // 예측 0h 인데 실적이 있으면 전부 초과(적색)
   var dark = hasP ? Math.min(act, pred) : act, light = hasP ? Math.max(0, pred - act) : 0, over = hasP ? Math.max(0, act - pred) : 0;
-  var seg = [[px(dark), BAR_ACT], [px(light), BAR_PRED], [px(over), BAR_OVER]].filter(function (x) { return x[0] >= 1; });
+  var nt = Math.min(night || 0, dark);   // 야간 실적은 실적(진한색) 막대의 끝부분을 보라색으로
+  var seg = [[px(dark - nt), BAR_ACT], [px(nt), BAR_NIGHT], [px(light), BAR_PRED], [px(over), BAR_OVER]].filter(function (x) { return x[0] >= 1; });
   var used = seg.reduce(function (t, x) { return t + x[0]; }, 0);
   if (used < BAR_W) seg.push([BAR_W - used, BAR_EMPTY]);
   return '<table cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;width:' + BAR_W + 'px"><tr>' +
     seg.map(function (x) { return '<td width="' + x[0] + '" bgcolor="' + x[1] + '" style="width:' + x[0] + 'px;height:12px;line-height:12px;font-size:1px;padding:0;background:' + x[1] + '">&nbsp;</td>'; }).join("") +
     '</tr></table>';
 }
-function barLegend_() {
+function barLegend_(night) {
   var dot = function (c, t) { return '<span style="display:inline-block;width:10px;height:10px;background:' + c + ';margin:0 4px 0 10px;vertical-align:-1px"></span>' + t; };
-  return dot(BAR_ACT, "실적") + dot(BAR_PRED, "예측(남은 시수)") + dot(BAR_OVER, "예측 초과");
+  return dot(BAR_ACT, "실적") + (night ? dot(BAR_NIGHT, "실적 중 야간") : "") + dot(BAR_PRED, "예측(남은 시수)") + dot(BAR_OVER, "예측 초과");
 }
 function h1_(v) { return Math.round(v * 10) / 10; }
 
@@ -214,9 +232,9 @@ function buildReport_(d, day, all) {
   try { getMaster_().projects.forEach(function (pr) { parts[pr.yard + "-" + pr.hull + "-" + pr.name] = pr.parts || []; }); } catch (e) {}
 
   // 요약
-  var totMin = 0, st = { ok: 0, pg: 0, hd: 0 };
+  var totMin = 0, totNight = 0, st = { ok: 0, pg: 0, hd: 0 };
   day.forEach(function (l) {
-    totMin += mins_(l);
+    totMin += mins_(l); totNight += nmins_(l);
     if (/^보류/.test(l.status)) st.hd++; else if (/^완료/.test(l.status)) st.ok++; else st.pg++;
   });
   var writers = uniq_(day.map(function (l) { return l.writer; }));
@@ -231,7 +249,7 @@ function buildReport_(d, day, all) {
 
   h += '<table style="width:100%;border-collapse:collapse;margin-top:14px"><tr>' +
     kp_("일지", day.length + "건") + kp_("작업자", writers.length + "명") + kp_("직영", nOwn + "명") + kp_("외주", nExt + "명") +
-    kp_("총 작업시간", hh_(totMin)) + kp_("프로젝트", projKeys.length + "개") +
+    kp_("총 작업시간", hh_(totMin) + (totNight ? '<div style="font-size:11.5px;font-weight:normal;color:#5856D6">🌙 야간 ' + hh_(totNight) + '</div>' : "")) + kp_("프로젝트", projKeys.length + "개") +
     kp_("완료", st.ok, "#dcfce7", "#166534") + kp_("진행중", st.pg, "#dbeafe", "#1e40af") + kp_("보류", st.hd, "#fef3c7", "#92400e") + '</tr></table>';
 
   // 검사 일정 (메일 받는 날부터 3일 뒤까지, '검사신청' 탭)
@@ -258,20 +276,21 @@ function buildReport_(d, day, all) {
       return (isExt_(a) - isExt_(b)) || String(a.vendor).localeCompare(String(b.vendor)) || String(a.writer).localeCompare(String(b.writer)) || String(a.start).localeCompare(String(b.start));
     });
     var rMin = 0, anyHold = false, allDone = true;
-    rows.forEach(function (l) { rMin += mins_(l); if (/^보류/.test(l.status)) anyHold = true; if (!/^완료/.test(l.status)) allDone = false; });
+    var rNight = 0;
+    rows.forEach(function (l) { rMin += mins_(l); rNight += nmins_(l); if (/^보류/.test(l.status)) anyHold = true; if (!/^완료/.test(l.status)) allDone = false; });
     var pst = anyHold ? "보류 포함" : (allDone ? "완료" : "진행중");
     var pcolor = anyHold ? "보류" : (allDone ? "완료" : "진행중");
     var pn = (parts[k] || []).slice(0, 3).join(", ");
 
     h += '<div style="border:1px solid #d1d5db;border-radius:6px;margin-bottom:14px;overflow:hidden">';
     h += '<table style="width:100%;border-collapse:collapse;background:#f9fafb"><tr><td style="padding:8px 12px;white-space:nowrap"><b style="font-size:14px">' + esc_(k) + '</b> &nbsp;<span style="color:#6b7280;font-size:12px">' + esc_(pn) + '</span></td>' +
-      '<td style="padding:8px 12px;text-align:right;white-space:nowrap;color:#6b7280;font-size:12px">전일 작업자 ' + uniq_(rows.map(function (l) { return l.writer; })).length + '명 · 일지 ' + rows.length + '건 · <b style="color:#1f2937">' + hh_(rMin) + '</b> &nbsp;' + chip_(pcolor).replace(esc_(pcolor), pst) + '</td></tr></table>';
+      '<td style="padding:8px 12px;text-align:right;white-space:nowrap;color:#6b7280;font-size:12px">전일 작업자 ' + uniq_(rows.map(function (l) { return l.writer; })).length + '명 · 일지 ' + rows.length + '건 · <b style="color:#1f2937">' + hh_(rMin) + '</b>' + (rNight ? ' <span style="color:#5856D6">(🌙 야간 ' + hh_(rNight) + ')</span>' : '') + ' &nbsp;' + chip_(pcolor).replace(esc_(pcolor), pst) + '</td></tr></table>';
 
     // 전일 상세 (카드 위쪽)
     h += '<table style="width:100%;border-collapse:collapse"><tr>' + th_("작업자", ";width:150px") + th_("시간", ";width:120px") + th_("시수", ";text-align:right;width:54px") +
       th_("작업구분", ";width:90px") + th_("작업항목", ";width:27%") + th_("메모", ";width:38%") + th_("상태", ";width:120px") + '</tr>';
     rows.forEach(function (l) {
-      h += '<tr>' + td_(who_(l)) + td_(esc_(l.start) + "~" + esc_(l.end)) + td_(hh_(mins_(l)), ";text-align:right") + td_(esc_(l.type)) +
+      h += '<tr>' + td_(who_(l)) + td_(timeTxt_(l)) + td_(hh_(mins_(l)), ";text-align:right") + td_(esc_(l.type)) +
         td_(esc_((l.items || []).join(", ")), ";white-space:normal") + td_(esc_(l.detail || "-"), ";white-space:normal;color:#374151") + td_(chip_(l.status)) + '</tr>';
     });
     h += '</table>';
@@ -281,9 +300,9 @@ function buildReport_(d, day, all) {
     all.forEach(function (l) {
       if (projKey_(l) !== k || l.date > d) return;
       var t = l.type || "미분류";
-      if (!cum[t]) cum[t] = { m: 0, day: 0, dates: {}, who: {} };
+      if (!cum[t]) cum[t] = { m: 0, n: 0, day: 0, dates: {}, who: {} };
       var m = mins_(l);
-      cum[t].m += m;
+      cum[t].m += m; cum[t].n += nmins_(l);
       cum[t].dates[l.date] = 1; cum[t].who[l.writer] = 1;
       if (l.date === d) cum[t].day += m;
       if (l.date < first) first = l.date;
@@ -292,12 +311,12 @@ function buildReport_(d, day, all) {
     var order = typeOrder.filter(function (t) { return cum[t] || (fc[t] && fc[t].pred > 0); });
     Object.keys(cum).concat(Object.keys(fc)).forEach(function (t) { if (order.indexOf(t) < 0 && (cum[t] || fc[t].pred > 0)) order.push(t); });
     var rowsT = order.map(function (t) {
-      var c = cum[t] || { m: 0, day: 0, dates: {}, who: {} };
-      return { t: t, c: c, act: c.m / 60, pred: fc[t] && fc[t].pred != null ? fc[t].pred : null };
+      var c = cum[t] || { m: 0, n: 0, day: 0, dates: {}, who: {} };
+      return { t: t, c: c, act: c.m / 60, night: c.n / 60, pred: fc[t] && fc[t].pred != null ? fc[t].pred : null };
     });
-    var scale = 0, totA = 0, totP = 0, anyP = false, dayTot = 0, allWho = {};
+    var scale = 0, totA = 0, totP = 0, anyP = false, dayTot = 0, allWho = {}, totN = 0;
     rowsT.forEach(function (r) {
-      scale = Math.max(scale, r.act, r.pred || 0); totA += r.act; dayTot += r.c.day;
+      scale = Math.max(scale, r.act, r.pred || 0); totA += r.act; dayTot += r.c.day; totN += r.night;
       if (r.pred != null) { totP += r.pred; anyP = true; }
       Object.keys(r.c.who).forEach(function (w) { allWho[w] = 1; });
     });
@@ -305,13 +324,13 @@ function buildReport_(d, day, all) {
 
     h += '<div style="padding:8px 12px;border-top:1px solid #d1d5db;background:#fcfcfd">' +
       '<table style="width:100%;border-collapse:collapse"><tr><td style="font-size:12px;color:#6b7280;padding:0 0 4px">작업구분별 예측 대비 실적 · ' + d + ' 기준 (최초 일지 ' + first + ' ~)</td>' +
-      '<td style="font-size:11.5px;color:#6b7280;text-align:right;padding:0 0 4px;white-space:nowrap">' + barLegend_() + '</td></tr></table>' +
+      '<td style="font-size:11.5px;color:#6b7280;text-align:right;padding:0 0 4px;white-space:nowrap">' + barLegend_(totN > 0) + '</td></tr></table>' +
       '<table style="width:100%;border-collapse:collapse"><tr>' + th_("작업구분", ";width:120px") + th_("예측 대비 실적", ";width:" + (BAR_W + 18) + "px") +
       th_("실적 / 예측", ";text-align:right;width:130px") + th_("진척", ";text-align:right;width:60px") + th_("전일 MH", ";text-align:right;width:80px") +
       th_("작업일수", ";text-align:right;width:70px") + th_("참여인원", ";text-align:right;width:70px") + th_("") + '</tr>';
     rowsT.forEach(function (r) {
       var pct = r.pred ? Math.round(r.act / r.pred * 100) : null;
-      h += '<tr>' + td_(esc_(r.t)) + td_(bar_(r.act, r.pred, scale)) +
+      h += '<tr>' + td_(esc_(r.t)) + td_(bar_(r.act, r.pred, scale, r.night)) +
         td_("<b>" + h1_(r.act) + "</b>" + (r.pred != null ? ' <span style="color:#6b7280">/ ' + h1_(r.pred) + 'h</span>' : ' <span style="color:#9ca3af">/ 예측 없음</span>'), ";text-align:right") +
         td_(pct == null ? "-" : pct + "%", ";text-align:right" + (pct > 100 ? ";color:#dc2626;font-weight:bold" : "")) +
         td_(r.c.day ? "+" + mh_(r.c.day) : "-", ";text-align:right;color:#1e40af") +
@@ -319,7 +338,7 @@ function buildReport_(d, day, all) {
         td_(Object.keys(r.c.who).length ? Object.keys(r.c.who).length + "명" : "-", ";text-align:right") + td_("") + '</tr>';
     });
     var tpct = anyP && totP ? Math.round(totA / totP * 100) : null;
-    h += '<tr>' + td_("<b>합계</b>", ";border-bottom:0") + td_(anyP ? bar_(totA, totP, Math.max(totA, totP)) : "", ";border-bottom:0") +
+    h += '<tr>' + td_("<b>합계</b>", ";border-bottom:0") + td_(anyP ? bar_(totA, totP, Math.max(totA, totP), totN) : "", ";border-bottom:0") +
       td_("<b>" + h1_(totA) + "</b>" + (anyP ? ' <span style="color:#6b7280">/ ' + h1_(totP) + 'h</span>' : ""), ";text-align:right;border-bottom:0") +
       td_(tpct == null ? "-" : "<b>" + tpct + "%</b>", ";text-align:right;border-bottom:0" + (tpct > 100 ? ";color:#dc2626" : "")) +
       td_("<b>+" + mh_(dayTot) + "</b>", ";text-align:right;color:#1e40af;border-bottom:0") + td_("-", ";text-align:right;border-bottom:0") +

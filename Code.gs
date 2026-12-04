@@ -24,10 +24,12 @@ var MASTER_TABS = {
   tips:    { tab: "팁",       cols: { cat: "분류", title: "제목", body: "내용" } }   // 홈 화면 말풍선 팁 (제목이 빈 줄은 안 보임). setupTips 로 탭 생성
 };
 
-// 작업일지 시트 헤더 (마지막 '클라이언트ID'는 중복 제출 방지용)
+// 작업일지 시트 헤더 ('클라이언트ID'는 중복 제출 방지용, S열 고정)
+// 야간작업: 야간시간(20시 이후 h), 익일종료(자정 넘겨 끝나면 '익일', 이때 종료는 다음 날 시각)
 var LOG_HEADERS = ["일지ID","제출시각","작성일","작성자","소속","외주업체",
   "조선소","호선","장비명","작업구분","작업항목","시작","종료","작업시간",
-  "진행상태","세부작업","특이사항","사진링크","클라이언트ID"];
+  "진행상태","세부작업","특이사항","사진링크","클라이언트ID","야간시간","익일종료"];
+var LOG_CID_COL = 19;
 
 /* ===== 진입점 ===== */
 function doGet(e) {
@@ -206,6 +208,10 @@ function getLogSheet_() {
     // 예전 시트(7열이 함께작업자/외주작업자)는 해당 열을 지워 새 구조에 맞춘다
     var h7 = String(sh.getRange(1, 7).getValue());
     if (h7 === "함께작업자" || h7 === "외주작업자") sh.deleteColumn(7);
+    // 야간작업 열(T~U)이 없던 시트는 머리글을 채운다
+    var n = LOG_HEADERS.length - LOG_CID_COL;
+    if (sh.getMaxColumns() < LOG_HEADERS.length) sh.insertColumnsAfter(sh.getMaxColumns(), LOG_HEADERS.length - sh.getMaxColumns());
+    if (!String(sh.getRange(1, LOG_CID_COL + 1).getValue())) sh.getRange(1, LOG_CID_COL + 1, 1, n).setValues([LOG_HEADERS.slice(LOG_CID_COL)]).setFontWeight("bold");
   }
   return sh;
 }
@@ -217,7 +223,7 @@ function saveLog_(d) {
   var sh = getLogSheet_();
   var last = sh.getLastRow();
   var ids = last > 1 ? sh.getRange(2, 1, last - 1, 1).getValues() : [];
-  var cids = last > 1 ? sh.getRange(2, LOG_HEADERS.length, last - 1, 1).getValues() : [];
+  var cids = last > 1 ? sh.getRange(2, LOG_CID_COL, last - 1, 1).getValues() : [];
 
   // 중복 제출 방지 (오프라인 재전송 등)
   if (d.clientId) {
@@ -226,15 +232,17 @@ function saveLog_(d) {
     }
   }
 
-  // 시간 겹침 방지: 같은 작성자, 같은 날짜의 기존 일지와 시간이 겹치면 거절
+  // 시간 겹침 방지: 같은 작성자의 앞뒤 하루 일지까지 분으로 펼쳐 비교 (자정 넘긴 야간작업의 익일 새벽 포함)
   var all = last > 1 ? sh.getRange(2, 1, last - 1, LOG_HEADERS.length).getDisplayValues() : [];
   var toMin = function (t) { var p = String(t).split(":"); return Number(p[0]) * 60 + Number(p[1]); };
+  var dayN = function (s) { var p = String(s).split("-"); return Date.UTC(Number(p[0]), Number(p[1]) - 1, Number(p[2])) / 86400000; };
+  var iv = function (date, st, en) { var s = toMin(st), e = toMin(en); if (e < s) e += 1440; var o = dayN(date) * 1440; return [o + s, o + e]; };
+  var me = iv(d.date, d.start, d.end);
   for (var k = 0; k < all.length; k++) {
     var r = all[k];
-    if (r[3] === d.writer && r[2] === d.date && /^\d\d:\d\d$/.test(r[11]) && /^\d\d:\d\d$/.test(r[12]) &&
-        toMin(d.start) < toMin(r[12]) && toMin(r[11]) < toMin(d.end)) {
-      return { error: "overlap", with: r[0] };
-    }
+    if (r[3] !== d.writer || !/^\d\d:\d\d$/.test(r[11]) || !/^\d\d:\d\d$/.test(r[12]) || !(Math.abs(dayN(r[2]) - dayN(d.date)) <= 1)) continue;
+    var o = iv(r[2], r[11], r[12]);
+    if (me[0] < o[1] && o[0] < me[1]) return { error: "overlap", with: r[0] };
   }
 
   // 일지ID: {조선소}-{호선}-{장비명}-{YYYYMMDD}-{작성자}-{순번}
@@ -244,10 +252,13 @@ function saveLog_(d) {
   var id = prefix + "-" + ("0" + (count + 1)).slice(-2);
 
   var links = savePhotos_(id, d.photos || []);
+  var nextDay = toMin(d.end) < toMin(d.start);
+  var nightH = Math.round(nightMins_(d.start, d.end) / 60 * 100) / 100;
 
   var row = [id, Utilities.formatDate(new Date(), "Asia/Seoul", "yyyy-MM-dd HH:mm:ss"), d.date, d.writer, d.affil,
     d.vendor || "", d.yard, d.hull, d.equip, d.type, (d.items || []).join(", "),
-    d.start, d.end, d.hours, d.status, d.detail || "", d.notes || "", links.join("\n"), d.clientId || ""];
+    d.start, d.end, d.hours, d.status, d.detail || "", d.notes || "", links.join("\n"), d.clientId || "",
+    nightH || "", nextDay ? "익일" : ""];
 
   var rng = sh.getRange(last + 1, 1, 1, LOG_HEADERS.length);
   rng.setNumberFormat("@");              // 날짜/숫자 자동 변환 방지
@@ -299,7 +310,8 @@ function rowToLog_(r) {
     id: r[0], date: r[2], writer: r[3], affil: r[4], vendor: r[5],
     yard: r[6], hull: String(r[7]), equip: r[8], type: r[9], items: split(r[10]),
     start: r[11], end: r[12], hours: r[13], status: r[14], detail: r[15], notes: r[16],
-    photos: r[17] ? String(r[17]).split("\n").filter(Boolean) : []
+    photos: r[17] ? String(r[17]).split("\n").filter(Boolean) : [],
+    night: r[19] || "", nextDay: r[20] === "익일"
   };
 }
 

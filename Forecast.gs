@@ -272,7 +272,7 @@ function fcMismatch_(logs, labels) {
     if (labels.indexOf(k) >= 0) return;
     if (!agg[k]) { agg[k] = { n: 0, m: 0, first: l.date, last: l.date }; order.push(k); }
     var a = agg[k];
-    a.n++; a.m += netMins_(l.start, l.end);
+    a.n++; a.m += mins_(l);
     if (l.date < a.first) a.first = l.date;
     if (l.date > a.last) a.last = l.date;
   });

@@ -136,7 +136,7 @@ function prActuals_(logs) {
   logs.forEach(function (l) {
     if (!l.date || !l.yard) return;
     var k = l.yard + "-" + l.hull + "-" + l.equip, t = l.type || "미분류";
-    var m = netMins_(l.start, l.end) / 60;
+    var m = mins_(l) / 60;
     (act[k] = act[k] || {})[t] = (act[k][t] || 0) + m;
     if (!lastDate[k] || l.date > lastDate[k]) lastDate[k] = l.date;
   });

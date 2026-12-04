@@ -70,6 +70,7 @@ function getDashSheet_() {
 function dbMins_(l) {
   var a = String(l.start).split(":"), b = String(l.end).split(":");
   var s = Number(a[0]) * 60 + Number(a[1]), e = Number(b[0]) * 60 + Number(b[1]);
+  if (e < s) e += 1440;   // 자정 넘긴 야간작업(익일 종료)
   if (!(e > s)) return 0;
   var m = e - s;
   DB_BREAKS.forEach(function (x) { m -= Math.max(0, Math.min(e, x[1]) - Math.max(s, x[0])); });
@@ -154,7 +155,7 @@ function dbBuild_(logs, typeOrder, parts, holidays, start, end) {
         dl.forEach(function (l) {
           var lm = dbMins_(l); m += lm;
           if (/^보류/.test(l.status)) hold = true;
-          lines.push(l.writer + " " + l.start + "~" + l.end + " (" + dbH_(lm) + "h) · " + l.status +
+          lines.push(l.writer + " " + l.start + "~" + (l.nextDay ? "익일 " : "") + l.end + " (" + dbH_(lm) + "h) · " + l.status +
             ((l.items && l.items.length) ? "\n  " + l.items.join(", ") : "") + (l.detail ? "\n  메모: " + l.detail : ""));
         });
         var c = 3 + di;
