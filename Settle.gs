@@ -1,16 +1,14 @@
 /* =====================================================================
    외주 정산 집계 (매월 25일 기준)
    - 정산 기간: 전월 26일 ~ 당월 25일. 매월 26일 08시에 메일로 보낸다.
-   - 받는 사람: 시트의 '정산수신' 탭 A열 (한 줄에 주소 하나)
+   - 받는 사람: 시트의 '메일수신' 탭 '외주정산' 열(Mail.gs) (한 줄에 주소 하나)
    - 집계 결과는 '외주정산' 탭에도 기간별로 남긴다 (같은 기간을 다시 돌리면 그 기간 줄만 새로 쓴다)
    - 메일에 날짜별 상세 CSV(엑셀에서 열림)를 첨부한다
    - 처음 한 번 setupSettlement 를 ▶ 실행한다 (탭 생성 + 매월 26일 트리거)
    - Report.gs 의 함수(netMins_, esc_, td_, th_, sec_, kp_)를 같이 쓴다. 웹앱 재배포 불필요
    ===================================================================== */
 var SETTLE_DAY = 25;              // 정산 기준일
-var SETTLE_MAIL_TAB = "정산수신";
 var SETTLE_TAB = "외주정산";
-var SETTLE_SEED = "erai77@techflower.co.kr";
 var SETTLE_TZ = "Asia/Seoul";
 
 /* ---------- 설치 / 실행 ---------- */
@@ -29,7 +27,7 @@ function sendSettlement() {
   return sendSettlementFor_(p.start, p.end, getSettleRecipients_());
 }
 
-// 시험: 가장 최근에 끝난 정산 기간을 '정산수신' 첫 번째 주소로만 보낸다. '외주정산' 탭에는 쓰지 않는다
+// 시험: 가장 최근에 끝난 정산 기간을 '외주정산' 열 첫 번째 주소로만 보낸다. '외주정산' 탭에는 쓰지 않는다
 function testSettlement() {
   var p = settlePeriod_(Utilities.formatDate(new Date(), SETTLE_TZ, "yyyy-MM-dd"));
   Logger.log(sendSettlementFor_(p.start, p.end, getSettleRecipients_().slice(0, 1), true) + " (" + p.start + " ~ " + p.end + ")");
@@ -59,22 +57,8 @@ function settlePeriod_(today) {
 }
 
 /* ---------- 시트 ---------- */
-function getSettleRecipients_() {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
-  var sh = ss.getSheetByName(SETTLE_MAIL_TAB);
-  if (!sh) {
-    sh = ss.insertSheet(SETTLE_MAIL_TAB);
-    sh.getRange("A1:B2").setValues([["이메일", "← 외주 정산 메일 받는 사람. 한 줄에 주소 하나."], [SETTLE_SEED, ""]]);
-    sh.setColumnWidth(1, 260);
-  }
-  var last = sh.getLastRow(), out = [];
-  if (last < 2) return out;
-  sh.getRange(2, 1, last - 1, 1).getValues().forEach(function (r) {
-    var x = String(r[0]).trim();
-    if (x.indexOf("@") > 0 && out.indexOf(x) < 0) out.push(x);
-  });
-  return out;
-}
+// 받는 사람은 '메일수신' 탭 '외주정산' 열 (Mail.gs)
+function getSettleRecipients_() { return mailRecipients_("settle"); }
 
 var SETTLE_HEAD = ["정산기간", "업체", "작업자", "작업일수", "일지", "MH", "작업 날짜", "집계시각"];
 function getSettleSheet_() {
@@ -194,7 +178,7 @@ function settleHtml_(t, start, end, hol) {
     h += '</table></div>';
   });
   h += '<div style="font-size:12.5px;color:#6b7280;border-top:1px solid #e5e7eb;padding-top:10px;margin-top:18px">MH는 시작~종료 시간에서 식사시간(12:00~13:00, 17:30~18:00)을 뺀 값입니다. ' +
-    '날짜별 상세는 첨부 CSV(엑셀에서 열림)에 있습니다. 받는 사람은 시트의 \'' + SETTLE_MAIL_TAB + '\' 탭에서 바꿀 수 있습니다.</div></div>';
+    '날짜별 상세는 첨부 CSV(엑셀에서 열림)에 있습니다. 받는 사람은 시트의 \'' + MAIL_TAB + '\' 탭 \'외주정산\' 열에서 바꿀 수 있습니다.</div></div>';
   return h;
 }
 

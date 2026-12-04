@@ -1,19 +1,17 @@
 /* =====================================================================
    매일 08시 전일 작업일지 보고 메일
-   - 받는 사람: 시트의 '보고수신' 탭 A열 (한 줄에 주소 하나, 추가/삭제는 거기서)
+   - 받는 사람: 시트의 '메일수신' 탭 '일일보고' 열(Mail.gs) (한 줄에 주소 하나, 추가/삭제는 거기서)
    - 전일에 일지가 한 건도 없으면(휴일 등) 보내지 않는다
    - 상단에 '검사신청' 탭의 검사 일정(오늘 ~ 3일 뒤)을 함께 보여준다
    - 처음 한 번 setupDailyReport 를 실행해 매일 08시 트리거를 만든다
    - 이 파일은 Code.gs 와 같은 프로젝트에 '새 파일'로 추가한다(웹앱 재배포 불필요)
    ===================================================================== */
-var REPORT_TAB = "보고수신";
-var REPORT_SEED = "erai77@techflower.co.kr";
 var REPORT_SENDER = "작업일지";
 var REPORT_SITE = "김해공장";
 var REPORT_TZ = "Asia/Seoul";
 
 /* ---------- 설치 / 실행 진입점 ---------- */
-// 1) Apps Script 편집기에서 이 함수를 선택해 ▶ 한 번만 실행: 보고수신 탭 생성 + 매일 08시 트리거
+// 1) Apps Script 편집기에서 이 함수를 선택해 ▶ 한 번만 실행: 메일수신 탭 확인 + 매일 08시 트리거
 function setupDailyReport() {
   getReportSheet_();
   ScriptApp.getProjectTriggers().forEach(function (t) {
@@ -28,7 +26,7 @@ function sendDailyReport() {
   return sendReportForDate_(y, getRecipients_());
 }
 
-// 3) 시험 발송: 일지가 있는 가장 최근 날짜의 보고서를 '보고수신' 첫 번째 주소로만 보낸다
+// 3) 시험 발송: 일지가 있는 가장 최근 날짜의 보고서를 '일일보고' 열 첫 번째 주소로만 보낸다
 function testReport() {
   var logs = readLogs_(), last = "";
   logs.forEach(function (l) { if (l.date > last) last = l.date; });
@@ -38,28 +36,10 @@ function testReport() {
 }
 
 /* ---------- 받는 사람 ---------- */
-function getReportSheet_() {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
-  var sh = ss.getSheetByName(REPORT_TAB);
-  if (!sh) {
-    sh = ss.insertSheet(REPORT_TAB);
-    sh.getRange("A1:B2").setValues([["이메일", "← 한 줄에 주소 하나. 받는 사람 추가·삭제는 이 열에서 하세요."], [REPORT_SEED, ""]]);
-    sh.setColumnWidth(1, 260);
-  }
-  return sh;
-}
+// 받는 사람은 '메일수신' 탭 '일일보고' 열 (Mail.gs)
+function getReportSheet_() { return mailSheet_(); }
 
-function getRecipients_() {
-  var sh = getReportSheet_();
-  var last = sh.getLastRow();
-  if (last < 2) return [];
-  var out = [];
-  sh.getRange(2, 1, last - 1, 1).getValues().forEach(function (r) {
-    var m = String(r[0]).trim();
-    if (m.indexOf("@") > 0 && out.indexOf(m) < 0) out.push(m);
-  });
-  return out;
-}
+function getRecipients_() { return mailRecipients_("report"); }
 
 /* ---------- 발송 ---------- */
 function sendReportForDate_(d, to) {
@@ -378,7 +358,7 @@ function buildReport_(d, day, all) {
   }
 
   var url = ""; try { url = SpreadsheetApp.getActiveSpreadsheet().getUrl(); } catch (e2) {}
-  h += '<div style="font-size:12.5px;color:#6b7280;border-top:1px solid #e5e7eb;padding-top:10px;margin-top:18px">시수와 MH는 시작~종료 시간에서 식사시간(12:00~13:00, 17:30~18:00)을 뺀 값입니다. 받는 사람은 시트의 \'' + REPORT_TAB + '\' 탭에서 바꿀 수 있습니다.' + (url ? ' · <a href="' + url + '" style="color:#1e40af">시트 열기</a>' : '') + '</div>';
+  h += '<div style="font-size:12.5px;color:#6b7280;border-top:1px solid #e5e7eb;padding-top:10px;margin-top:18px">시수와 MH는 시작~종료 시간에서 식사시간(12:00~13:00, 17:30~18:00)을 뺀 값입니다. 받는 사람은 시트의 \'' + MAIL_TAB + '\' 탭 \'일일보고\' 열에서 바꿀 수 있습니다.' + (url ? ' · <a href="' + url + '" style="color:#1e40af">시트 열기</a>' : '') + '</div>';
   h += '</div>';
   return { subject: subject, html: h, images: {} };
 }

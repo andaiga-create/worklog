@@ -3,8 +3,8 @@
    - 학습 근거: '프로젝트' 탭에서 상태=완료 이고 학습제외=포함 인 프로젝트의 작업구분별 실적 MH
    - 예측 대상: 상태=진행 인 프로젝트
    - 같은 장비종류의 완료 실적이 없으면 예측하지 않는다(빈 칸)
-   - 결과: '시수예측' 탭(프로젝트×작업구분), '시수기준' 탭(장비종류×작업구분 근거 요약)
-   - 4단계: 예측이 있던 프로젝트가 완료되면 '예측평가' 탭에 기록하고, '예측정확도' 탭에 오차를 모은다.
+   - 결과: '시수예측' 탭(프로젝트×작업구분), '예측근거' 탭 위쪽(장비종류×작업구분 근거 요약)
+   - 4단계: 예측이 있던 프로젝트가 완료되면 '예측평가' 탭에 기록하고, '예측근거' 탭 아래쪽에 오차를 모은다.
      같은 장비종류×작업구분 평가가 PR_BIAS_MIN 건 이상이면 반복되는 편차의 절반을 다음 예측에 곱한다(보정계수)
    - Forecast.gs 의 refreshProjectInfo(매일 07시) 끝에서 자동으로 돌고, 메뉴 '작업일지 > 시수 예측 갱신'으로도 돈다
 
@@ -17,14 +17,14 @@
        → 최근 완료 실적일수록, 같은 규격일수록 더 크게 반영(새 실적이 들어오면 자동 보정)
    ===================================================================== */
 var PR_FORECAST_TAB = "시수예측";
-var PR_BASE_TAB = "시수기준";
+var PR_BASIS_TAB = "예측근거";    // 위: 시수 기준표, 아래: 예측 정확도표 (둘 다 매번 다시 계산)
+var PR_OLD_TABS = ["시수기준", "예측정확도"];   // 예전 탭: 예측근거로 합쳐졌으므로 갱신 때 지운다
 var PR_SIZE_EXP = 0.6;        // 규모가 2배면 시수 2^0.6 ≈ 1.5배
 var PR_LEARN_RATE = 0.85;     // 같은 장비 여러 대: 대수가 2배가 될 때마다 대당 시수 85%
 var PR_RECENT_DECAY = 0.7;    // 최근 완료 순위가 하나 내려갈 때마다 가중치 70%
 var PR_SAME_SPEC_W = 3;       // 규모지수가 같은(동일 규격) 근거는 3배 가중
 // 4단계 평가·보정
 var PR_EVAL_TAB = "예측평가";      // 완료된 프로젝트의 예측 vs 실적 (한 번 기록하면 그대로 둔다)
-var PR_ACC_TAB = "예측정확도";     // 장비종류×작업구분 정확도 요약 (매번 다시 계산)
 var PR_BIAS_MIN = 3;          // 같은 장비종류×작업구분 평가가 3건 이상 쌓이면 보정 시작
 var PR_BIAS_STRENGTH = 0.5;   // 반복 편차의 절반만 반영(완료 실적이 근거에도 들어가므로 과보정 방지)
 var PR_BIAS_RANGE = [0.67, 1.5];   // 보정계수 한도
@@ -42,8 +42,7 @@ function refreshForecast() {
   var acc = prAccuracy_(evalRows);
   var res = prBuild_(projs, logs, prTypeOrder_(), acc.bias);
   prWriteForecast_(ss, res.forecast);
-  prWriteBase_(ss, res.base);
-  prWriteAccuracy_(ss, acc.rows);
+  prWriteBasis_(ss, res.base, acc.rows);
   return res.forecast.length + "행 예측, 새 평가 " + newEval.length + "행";
 }
 
@@ -110,15 +109,27 @@ function prWriteForecast_(ss, rows) {
   sh.setColumnWidth(1, 190); sh.setColumnWidth(7, 420);
 }
 
-function prWriteBase_(ss, rows) {
-  var sh = ss.getSheetByName(PR_BASE_TAB) || ss.insertSheet(PR_BASE_TAB);
-  var head = ["장비종류", "작업구분", "근거 프로젝트 수", "대당 평균 MH", "평균 규모지수", "규모지수단위", "근거 프로젝트(최근 순)"];
+// '예측근거' 탭: 위에 시수 기준표, 한 줄 띄우고 아래에 예측 정확도표
+function prWriteBasis_(ss, baseRows, accRows) {
+  var sh = ss.getSheetByName(PR_BASIS_TAB) || ss.insertSheet(PR_BASIS_TAB);
   sh.clear();
-  sh.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight("bold").setBackground("#f3f4f6");
-  if (rows.length) sh.getRange(2, 1, rows.length, head.length).setValues(rows);
-  else sh.getRange(2, 1).setValue("아직 완료된 학습 대상 프로젝트가 없습니다. 프로젝트 탭에서 상태를 '완료'로 바꾸면 여기에 근거가 쌓입니다.");
-  sh.setFrozenRows(1);
-  sh.setColumnWidth(1, 200); sh.setColumnWidth(7, 420);
+  var r = prWriteBlock_(sh, 1, "■ 시수 기준 (장비종류 × 작업구분)",
+    ["장비종류", "작업구분", "근거 프로젝트 수", "대당 평균 MH", "평균 규모지수", "규모지수단위", "근거 프로젝트(최근 순)"],
+    baseRows, "아직 완료된 학습 대상 프로젝트가 없습니다. 프로젝트 탭에서 상태를 '완료'로 바꾸면 여기에 근거가 쌓입니다.");
+  prWriteBlock_(sh, r, "■ 예측 정확도 (완료 프로젝트의 실적 ÷ 최초 예측)",
+    ["장비종류", "작업구분", "평가 건수", "평균 오차율", "실적/예측(기하평균)", "경향", "적용 보정계수", "평가 프로젝트(최근)"],
+    accRows, "아직 평가된 프로젝트가 없습니다. 예측이 나온 프로젝트를 '완료'로 바꾸면 다음 갱신 때 평가됩니다.");
+  sh.setColumnWidth(1, 200); sh.setColumnWidth(7, 300); sh.setColumnWidth(8, 360);
+  PR_OLD_TABS.forEach(function (n) { var o = ss.getSheetByName(n); if (o) ss.deleteSheet(o); });
+}
+
+// row 행부터 제목·머리글·데이터를 쓰고, 다음 빈 행 번호를 돌려준다
+function prWriteBlock_(sh, row, title, head, rows, emptyMsg) {
+  sh.getRange(row, 1).setValue(title).setFontWeight("bold").setFontSize(11);
+  sh.getRange(row + 1, 1, 1, head.length).setValues([head]).setFontWeight("bold").setBackground("#f3f4f6");
+  if (rows.length) sh.getRange(row + 2, 1, rows.length, head.length).setValues(rows);
+  else sh.getRange(row + 2, 1).setValue(emptyMsg);
+  return row + 2 + Math.max(rows.length, 1) + 1;
 }
 
 /* ---------- 계산 (순수 함수: 시트 없이 시험 가능) ---------- */
@@ -267,14 +278,4 @@ function prAccuracy_(evalRows) {
       gm > 1.1 ? "예측이 작음" : gm < 0.9 ? "예측이 큼" : "적정", n >= PR_BIAS_MIN ? f : "(" + PR_BIAS_MIN + "건부터)", o.projs.slice(-5).join(", ")]);
   });
   return { bias: bias, rows: rows };
-}
-
-function prWriteAccuracy_(ss, rows) {
-  var sh = ss.getSheetByName(PR_ACC_TAB) || ss.insertSheet(PR_ACC_TAB);
-  var head = ["장비종류", "작업구분", "평가 건수", "평균 오차율", "실적/예측(기하평균)", "경향", "적용 보정계수", "평가 프로젝트(최근)"];
-  sh.clear();
-  sh.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight("bold").setBackground("#f3f4f6");
-  if (rows.length) sh.getRange(2, 1, rows.length, head.length).setValues(rows);
-  else sh.getRange(2, 1).setValue("아직 평가된 프로젝트가 없습니다. 예측이 나온 프로젝트를 '완료'로 바꾸면 다음 갱신 때 평가됩니다.");
-  sh.setFrozenRows(1); sh.setColumnWidth(1, 200); sh.setColumnWidth(8, 360);
 }
