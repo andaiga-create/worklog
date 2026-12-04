@@ -41,7 +41,8 @@ function setupDashboard() {
 
 function onOpen() {
   SpreadsheetApp.getUi().createMenu("작업일지").addItem("현황 새로고침", "refreshDashboard")
-    .addItem("프로젝트 정보 채우기", "refreshProjectInfo").addToUi();   // refreshProjectInfo 는 Forecast.gs
+    .addItem("프로젝트 정보 채우기", "refreshProjectInfo")   // Forecast.gs
+    .addItem("시수 예측 갱신", "refreshForecast").addToUi();   // Predict.gs
 }
 
 // '현황' 탭의 새로고침 체크박스를 누르면 갱신한다

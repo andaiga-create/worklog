@@ -35,7 +35,7 @@ function setupForecast() {
   refreshProjectInfo();
 }
 
-// 2) 매일 07시(트리거) 또는 메뉴: 빈 칸 채우기 + 장비코드 점검
+// 2) 매일 07시(트리거) 또는 메뉴: 빈 칸 채우기 + 장비코드 점검 + 시수 예측 갱신
 function refreshProjectInfo() {
   var sh = fcProjectSheet_();
   var head = fcEnsureHeaders_(sh);
@@ -81,6 +81,7 @@ function refreshProjectInfo() {
     });
   }
   fcWriteCheck_(sh, logs);
+  if (typeof refreshForecast === "function") refreshForecast();   // 2단계 예측(Predict.gs)이 있으면 이어서 갱신
 }
 
 /* ---------- 시트 ---------- */
@@ -234,8 +235,8 @@ function fcParseSpec_(spec) {
   while ((m = reDim.exec(s))) {
     var raw = m[1], v = num(raw), key = { W: "w", H: "h", L: "l" }[m[3]];
     if (m[2] === "MM") {
-      if (raw.indexOf(".") >= 0 && raw.indexOf(",") < 0 && v < 100) r.note.push("'" + raw + "MM'는 M로 간주(소수점 표기)");
-      else if (v > 30000) { v = v / 10000; r.note.push("'" + raw + "MM' 자릿수 오류 의심 → " + v + "M"); }
+      if (raw.indexOf(".") >= 0 && raw.indexOf(",") < 0 && v < 100) r.note.push(raw + "MM → M로 간주(소수점 표기)");
+      else if (v > 30000) { v = v / 10000; r.note.push(raw + "MM 자릿수 오류 의심 → " + v + "M"); }
       else v = v / 1000;
     }
     if (r[key] == null) r[key] = Math.round(v * 1000) / 1000;
