@@ -103,6 +103,7 @@ textarea{min-height:150px;resize:vertical}
 .tipb .tx{flex:1;min-width:0}.tipb .mr{flex:none;font-size:15px;font-weight:500;opacity:.8}
 @keyframes tpop{0%{transform:scale(.85);opacity:0}70%{transform:scale(1.03)}100%{transform:scale(1);opacity:1}}
 #tipdim{position:absolute;inset:0;z-index:8;background:rgba(0,0,0,.45);display:flex;align-items:flex-end}
+#guide{position:absolute;inset:0;z-index:9;background:#000;display:flex;flex-direction:column}#guide video{flex:1;min-height:0;width:100%;background:#000}#guide button{margin:10px 18px calc(env(safe-area-inset-bottom) + 12px);height:56px;border-radius:28px;border:0;background:#fff;color:#000;font-size:19px;font-weight:600}
 #tipdim .sh{background:var(--card);width:100%;border-radius:26px 26px 0 0;padding:22px 18px calc(env(safe-area-inset-bottom) + 14px)}
 #tipdim .tc{display:flex;color:#B26B00;font-size:15px;font-weight:600}#tipdim .tc span:last-child{margin-left:auto;color:var(--mut);font-weight:400}
 #tipdim h2{font-size:24px;margin:6px 0 10px}#tipdim .bd{font-size:19px;line-height:1.6;margin-bottom:16px}
@@ -428,6 +429,7 @@ function renderHome(){
     <button class="big o" data-a="inew">🔍 검사 신청</button>
     <button class="big g glass" data-a="logs">내가 쓴 일지 보기</button>
     <button class="big g glass" data-a="ilist">내가 쓴 검사신청 보기</button>
+    <button class="big g glass" data-a="guide">▶️ 사용법 영상 보기</button>
     <p class="center"><button class="lnk" style="color:var(--mut);font-size:16px" data-a="who">${who ? esc(who.name) + "님이 아닌가요? 작성자 변경" : "작성자 선택"}</button></p>`, "");
 }
 
@@ -447,6 +449,12 @@ function openTip(){
     <div class="row2">${ts.length > 1 ? `<button data-a="tipnext">다른 팁</button>` : ""}<button class="p" data-a="tipclose">알겠어요</button></div>
     <button class="off" data-a="tipoff">오늘은 그만 보기</button></div></div>`);
 }
+/* ---------- 사용법 영상 (guide.mp4, 누를 때만 내려받음) ---------- */
+function openGuide(){
+  closeGuide();
+  $("#app").insertAdjacentHTML("beforeend", `<div id="guide"><video src="guide.mp4" poster="guide.jpg" controls playsinline autoplay preload="metadata"></video><button data-a="guideclose">닫기</button></div>`);
+}
+function closeGuide(){ const g = $("#guide"); if(g){ const v = g.querySelector("video"); if(v) v.pause(); g.remove(); } }
 function closeTip(){ const d = $("#tipdim"); if(d) d.remove(); }
 
 function renderPin(){
@@ -808,6 +816,8 @@ document.addEventListener("click", async e => {
   lastKey = key; lastAt = now;
   switch(a){
     case "tipopen": openTip(); break;
+    case "guide": openGuide(); break;
+    case "guideclose": closeGuide(); break;
     case "tipnext": tipIdx = (tipIdx + 1) % tipList().length; openTip(); render(); break;
     case "tipclose": closeTip(); break;
     case "tipstay": break;   // 설명 창 안쪽 빈 곳을 눌러도 닫히지 않게
