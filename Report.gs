@@ -1,7 +1,9 @@
 /* =====================================================================
    매일 08시 전일 작업일지 보고 메일
    - 받는 사람: 시트의 '메일수신' 탭 '일일보고' 열(Mail.gs) (한 줄에 주소 하나, 추가/삭제는 거기서)
-   - 전일에 일지가 한 건도 없으면(휴일 등) 보내지 않는다
+   - 전일에 일지가 한 건도 없으면(휴일 등) 보내지 않는다. 단 지연 제출 일지가 있으면 그것만이라도 보낸다
+   - 지연 제출: 지난 보고 발송 이후 제출됐는데 작성일이 보고일보다 앞선 일지(전일 보고에 빠졌던 일지)를 별도 표로 보여준다
+   - 상단 요약 칸에 마우스를 올리면 관련 내용이 나온다(브라우저 기본 말풍선, title 속성)
    - 상단에 '검사신청' 탭의 검사 일정(오늘 ~ 3일 뒤)을 함께 보여준다
    - 처음 한 번 setupDailyReport 를 실행해 매일 08시 트리거를 만든다
    - 이 파일은 Code.gs 와 같은 프로젝트에 '새 파일'로 추가한다(웹앱 재배포 불필요)
@@ -20,10 +22,18 @@ function setupDailyReport() {
   ScriptApp.newTrigger("sendDailyReport").timeBased().everyDays(1).atHour(8).nearMinute(0).inTimezone(REPORT_TZ).create();
 }
 
-// 2) 트리거가 매일 호출: 어제 일지를 보고서로 만들어 보낸다 (일지가 없으면 보내지 않음)
+// 2) 트리거가 매일 호출: 어제 일지를 보고서로 만들어 보낸다 (일지도 지연 제출도 없으면 보내지 않음)
+//    지연 제출 범위 = 지난번 이 함수가 돈 시각 ~ 지금 (처음엔 어제 08:00부터)
+var REPORT_LAST_RUN = "REPORT_LAST_RUN";
 function sendDailyReport() {
-  var y = Utilities.formatDate(new Date(new Date().getTime() - 86400000), REPORT_TZ, "yyyy-MM-dd");
-  return sendReportForDate_(y, getRecipients_());
+  var now = new Date();
+  var y = Utilities.formatDate(new Date(now.getTime() - 86400000), REPORT_TZ, "yyyy-MM-dd");
+  var props = PropertiesService.getScriptProperties();
+  var since = props.getProperty(REPORT_LAST_RUN) || (y + " 08:00:00");
+  var until = Utilities.formatDate(now, REPORT_TZ, "yyyy-MM-dd HH:mm:ss");
+  var res = sendReportForDate_(y, getRecipients_(), since, until);
+  props.setProperty(REPORT_LAST_RUN, until);
+  return res;
 }
 
 // 3) 시험 발송: 일지가 있는 가장 최근 날짜의 보고서를 '일일보고' 열 첫 번째 주소로만 보낸다
@@ -32,7 +42,7 @@ function testReport() {
   logs.forEach(function (l) { if (l.date > last) last = l.date; });
   if (!last) { Logger.log("일지가 없습니다."); return; }
   var to = getRecipients_().slice(0, 1);
-  Logger.log(sendReportForDate_(last, to) + " (" + last + " → " + to.join(",") + ")");
+  Logger.log(sendReportForDate_(last, to, last + " 08:00:00", rpShift_(last, 1) + " 08:00:00") + " (" + last + " → " + to.join(",") + ")");
 }
 
 /* ---------- 받는 사람 ---------- */
@@ -42,14 +52,64 @@ function getReportSheet_() { return mailSheet_(); }
 function getRecipients_() { return mailRecipients_("report"); }
 
 /* ---------- 발송 ---------- */
-function sendReportForDate_(d, to) {
+// since~until(yyyy-MM-dd HH:mm:ss) 사이에 제출된, 작성일이 d 보다 앞선 일지 = 지연 제출
+function sendReportForDate_(d, to, since, until) {
   var all = readLogs_();
   var day = all.filter(function (l) { return l.date === d; });
-  if (!day.length) return "skip: 일지 없음";
+  var late = lateLogs_(all, d, since, until);
+  if (!day.length && !late.length) return "skip: 일지 없음";
   if (!to.length) return "skip: 받는 사람 없음";
-  var rep = buildReport_(d, day, all);
+  var rep = buildReport_(d, day, all, late);
   MailApp.sendEmail({ to: to.join(","), subject: rep.subject, htmlBody: rep.html, body: rep.subject, name: REPORT_SENDER, inlineImages: rep.images || {} });
-  return "sent " + day.length + "건";
+  return "sent " + day.length + "건" + (late.length ? " + 지연 제출 " + late.length + "건" : "");
+}
+
+/* ---------- 지연 제출 ---------- */
+// 제출시각 표시값을 "yyyy-MM-dd HH:mm:ss" 로 맞춘다 (시트가 날짜로 바꿔 '2026. 12. 14 오후 3:05:00' 처럼 보여도 처리)
+function subTs_(s) {
+  var m = String(s || "").match(/(\d{4})\D+(\d{1,2})\D+(\d{1,2})\D*?(오전|오후|AM|PM)?\s*(\d{1,2}):(\d{2})(?::(\d{2}))?/i);
+  if (!m) return "";
+  var hr = Number(m[5]), ap = (m[4] || "").toUpperCase();
+  if ((ap === "오후" || ap === "PM") && hr < 12) hr += 12;
+  if ((ap === "오전" || ap === "AM") && hr === 12) hr = 0;
+  var z = function (n) { return ("0" + n).slice(-2); };
+  return m[1] + "-" + z(m[2]) + "-" + z(m[3]) + " " + z(hr) + ":" + m[6] + ":" + (m[7] || "00");
+}
+function lateLogs_(all, d, since, until) {
+  if (!since || !until) return [];
+  return all.filter(function (l) {
+    var t = subTs_(l.submitted);
+    return l.date && l.date < d && t > since && t <= until;
+  }).sort(function (a, b) { return String(a.date).localeCompare(String(b.date)) || subTs_(a.submitted).localeCompare(subTs_(b.submitted)); });
+}
+// 작성일과 제출일 사이 날수
+function lateDays_(l) {
+  var a = String(l.date).split("-"), b = subTs_(l.submitted).slice(0, 10).split("-");
+  return Math.round((Date.UTC(+b[0], +b[1] - 1, +b[2]) - Date.UTC(+a[0], +a[1] - 1, +a[2])) / 86400000);
+}
+function lateChip_(t) { return '<span style="display:inline-block;font-size:11.5px;padding:1px 8px;border-radius:9px;white-space:nowrap;background:#ffedd5;color:#9a3412;font-weight:bold">' + t + '</span>'; }
+
+/* ---------- 요약 칸 말풍선 (마우스를 올리면 나오는 내용) ---------- */
+var TIP_MAX = 10;   // 말풍선에 보여줄 최대 줄 수
+function tip_(title, lines) {
+  var L = lines.slice(0, TIP_MAX);
+  if (lines.length > TIP_MAX) L.push("… 외 " + (lines.length - TIP_MAX) + "개");
+  return [title].concat(L.length ? L : ["(없음)"]).join("\n");
+}
+// 키별로 묶어 {k, n, m, w} 목록을 시수(또는 건수) 많은 순으로
+function groupBy_(rows, keyFn) {
+  var o = {}, ks = [];
+  rows.forEach(function (l) {
+    var k = keyFn(l);
+    if (!o[k]) { o[k] = { k: k, n: 0, m: 0, w: {}, rows: [] }; ks.push(k); }
+    o[k].n++; o[k].m += mins_(l); o[k].w[l.writer] = 1; o[k].rows.push(l);
+  });
+  return ks.map(function (k) { return o[k]; }).sort(function (a, b) { return b.m - a.m || b.n - a.n || a.k.localeCompare(b.k); });
+}
+function projState_(rows) {
+  var anyHold = rows.some(function (l) { return /^보류/.test(l.status); });
+  var allDone = rows.every(function (l) { return /^완료/.test(l.status); });
+  return anyHold ? "보류 포함" : (allDone ? "완료" : "진행중");
 }
 
 /* ---------- 계산 도우미 ---------- */
@@ -153,8 +213,10 @@ var TH = "padding:6px 9px;font-size:12.5px;background:#f3f4f6;color:#374151;font
 function td_(c, ex) { return '<td style="' + TD + (ex || "") + '">' + c + '</td>'; }
 function th_(c, ex) { return '<th style="' + TH + (ex || "") + '">' + c + '</th>'; }
 function sec_(t) { return '<div style="font-size:15px;font-weight:bold;border-bottom:2px solid #1f2937;padding-bottom:4px;margin:24px 0 8px">' + t + '</div>'; }
-function kp_(label, val, bg, fg) {
-  return '<td style="background:' + (bg || "#f3f4f6") + ';text-align:center;padding:9px 4px;border-radius:8px;width:11%"><div style="font-size:11.5px;color:' + (fg || "#6b7280") + '">' + label + '</div><div style="font-size:20px;font-weight:bold;color:' + (fg || "#1f2937") + '">' + val + '</div></td><td style="width:8px"></td>';
+function kp_(label, val, bg, fg, tip) {
+  if (tip) label += ' <span style="font-size:10px;opacity:.6">ⓘ</span>';
+  var t = tip ? ' title="' + esc_(tip).replace(/\n/g, "&#10;") + '"' : "";
+  return '<td' + t + ' style="cursor:default;background:' + (bg || "#f3f4f6") + ';text-align:center;padding:9px 4px;border-radius:8px;width:11%"><div style="font-size:11.5px;color:' + (fg || "#6b7280") + '">' + label + '</div><div style="font-size:20px;font-weight:bold;color:' + (fg || "#1f2937") + '">' + val + '</div></td><td style="width:8px"></td>';
 }
 
 /* ---------- 검사 일정 ---------- */
@@ -202,7 +264,8 @@ function inspScheduleHtml_(rows, today) {
 }
 
 /* ---------- 보고서 본문 ---------- */
-function buildReport_(d, day, all) {
+function buildReport_(d, day, all, late) {
+  late = late || [];
   var p = d.split("-");
   var dow = ["일", "월", "화", "수", "목", "금", "토"][new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2])).getDay()];
   var dlabel = d + "(" + dow + ")";
@@ -222,18 +285,58 @@ function buildReport_(d, day, all) {
   var nOwn = writers.length - nExt;
   var projKeys = uniq_(day.map(projKey_)).sort();
 
-  var subject = "[생산부서 전일 작업보고] " + dlabel + " · 일지 " + day.length + "건 / 작업자 " + writers.length + "명 / " + hh_(totMin) + (st.hd ? " · 보류 " + st.hd + "건" : "");
+  var lateMin = 0; late.forEach(function (l) { lateMin += mins_(l); });
+  var subject = "[생산부서 전일 작업보고] " + dlabel + " · 일지 " + day.length + "건 / 작업자 " + writers.length + "명 / " + hh_(totMin) + (st.hd ? " · 보류 " + st.hd + "건" : "") + (late.length ? " · 지연제출 " + late.length + "건" : "");
 
   var h = '<div style="max-width:1500px;font-family:-apple-system,\'Malgun Gothic\',sans-serif;color:#1f2937;border:1px solid #e5e7eb;border-radius:10px;padding:22px 24px">';
-  h += '<table style="width:100%;border-collapse:collapse"><tr><td style="font-size:20px;font-weight:bold">' + dlabel + ' 작업일지 보고</td><td style="text-align:right;font-size:12.5px;color:#6b7280">' + REPORT_SITE + ' · 자동 발송 · 작성일 ' + d + ' 전체</td></tr></table>';
+  h += '<table style="width:100%;border-collapse:collapse"><tr><td style="font-size:20px;font-weight:bold">' + dlabel + ' 작업일지 보고</td><td style="text-align:right;font-size:12.5px;color:#6b7280">' + REPORT_SITE + ' · 자동 발송 · 작성일 ' + d + ' 전체' + (late.length ? ' <span style="color:#9a3412">+ 지연 제출 ' + late.length + '건</span>' : '') + '</td></tr></table>';
 
-  h += '<table style="width:100%;border-collapse:collapse;margin-top:14px"><tr>' +
-    kp_("일지", day.length + "건") + kp_("작업자", writers.length + "명") + kp_("직영", nOwn + "명") + kp_("외주", nExt + "명") +
-    kp_("총 작업시간", hh_(totMin) + (totNight ? '<div style="font-size:11.5px;font-weight:normal;color:#5856D6">🌙 야간 ' + hh_(totNight) + '</div>' : "")) + kp_("프로젝트", projKeys.length + "개") +
-    kp_("완료", st.ok, "#dcfce7", "#166534") + kp_("진행중", st.pg, "#dbeafe", "#1e40af") + kp_("보류", st.hd, "#fef3c7", "#92400e") + '</tr></table>';
+  // 요약 칸 말풍선 내용
+  var affil_ = function (l) { return isExt_(l) ? (l.vendor || "외주") : "직영"; };
+  var gW = groupBy_(day, function (l) { return l.writer; });
+  var gP = groupBy_(day, projKey_);
+  var gT = groupBy_(day, function (l) { return l.type || "-"; });
+  var gV = groupBy_(day.filter(isExt_), function (l) { return l.vendor || "외주"; });
+  var own = day.filter(function (l) { return !isExt_(l); });
+  var ownMin = 0; own.forEach(function (l) { ownMin += mins_(l); });
+  var byStat = function (re) { return day.filter(function (l) { return re.test(l.status); }); };
+  var pgRows = day.filter(function (l) { return !/^보류|^완료/.test(l.status); });
+  var tips = {
+    log: tip_("프로젝트별 일지 건수", gP.slice().sort(function (a, b) { return b.n - a.n || a.k.localeCompare(b.k); }).map(function (g) { return g.k + " · " + g.n + "건"; })),
+    who: tip_("작업자 " + writers.length + "명 (시수 많은 순)", gW.map(function (g) { return g.k + " (" + affil_(g.rows[0]) + ") · " + hh_(g.m); })),
+    own: tip_("직영 " + nOwn + "명 · " + hh_(ownMin), groupBy_(own, function (l) { return l.writer; }).map(function (g) { return g.k + " · " + hh_(g.m); })),
+    ext: tip_("외주 " + nExt + "명 · " + hh_(totMin - ownMin), gV.map(function (g) { return g.k + " " + Object.keys(g.w).length + "명 · " + hh_(g.m) + " (" + Object.keys(g.w).join(", ") + ")"; })),
+    time: tip_("작업구분별 시간", gT.map(function (g) { return g.k + " · " + hh_(g.m); }).concat(["합계 " + hh_(totMin) + (totNight ? " (주간 " + hh_(totMin - totNight) + " · 야간 " + hh_(totNight) + ")" : "")])),
+    proj: tip_("프로젝트 " + projKeys.length + "개 (시수 많은 순)", gP.map(function (g) { return g.k + " · " + hh_(g.m) + " · " + projState_(g.rows); })),
+    ok: tip_("완료 " + st.ok + "건", byStat(/^완료/).map(function (l) { return projKey_(l) + " · " + l.type + " · " + l.writer; })),
+    pg: tip_("진행중 " + st.pg + "건 (프로젝트별)", groupBy_(pgRows, projKey_).sort(function (a, b) { return b.n - a.n || a.k.localeCompare(b.k); }).map(function (g) { return g.k + " · " + g.n + "건"; })),
+    hd: tip_("보류 " + st.hd + "건", byStat(/^보류/).map(function (l) { return projKey_(l) + " · " + l.type + " · " + l.writer + (l.detail ? "\n   메모: " + l.detail : ""); })),
+    late: tip_("지연 제출 " + late.length + "건 · " + hh_(lateMin), late.map(function (l) { return Number(l.date.slice(5, 7)) + "/" + Number(l.date.slice(8)) + "(" + rpDow_(l.date) + ") · " + projKey_(l) + " · " + l.writer + " · " + lateDays_(l) + "일 늦음"; }).concat(["자세한 내용은 아래 '지연 제출 일지' 표"]))
+  };
+
+  h += '<table style="width:100%;border-collapse:collapse;table-layout:fixed;margin-top:14px"><tr>' +
+    kp_("일지", day.length + "건", null, null, tips.log) + kp_("작업자", writers.length + "명", null, null, tips.who) + kp_("직영", nOwn + "명", null, null, tips.own) + kp_("외주", nExt + "명", null, null, tips.ext) +
+    kp_("총 작업시간", hh_(totMin) + (totNight ? '<div style="font-size:11.5px;font-weight:normal;color:#5856D6">🌙 야간 ' + hh_(totNight) + '</div>' : ""), null, null, tips.time) + kp_("프로젝트", projKeys.length + "개", null, null, tips.proj) +
+    kp_("완료", st.ok, "#dcfce7", "#166534", tips.ok) + kp_("진행중", st.pg, "#dbeafe", "#1e40af", tips.pg) + kp_("보류", st.hd, "#fef3c7", "#92400e", tips.hd) +
+    (late.length ? kp_("지연 제출", late.length + "건", "#ffedd5", "#9a3412", tips.late) : "") + '</tr></table>';
 
   // 검사 일정 (메일 받는 날부터 3일 뒤까지, '검사신청' 탭)
   h += inspSchedule_();
+
+  // 지연 제출 일지 (지난 보고 이후 제출됐지만 작성일이 이전이라 전일 보고에 빠진 일지)
+  if (late.length) {
+    h += '<div style="border:2px solid #fb923c;border-radius:8px;padding:2px 14px 12px;margin-top:20px;background:#fffaf5">';
+    h += sec_('지연 제출 일지 <span style="font-size:12px;font-weight:normal;color:#6b7280">지난 보고 이후 제출됐지만 작성일이 이전이라 전일 보고에 빠진 일지 · ' + late.length + '건 · ' + hh_(lateMin) + '</span>') +
+      '<table style="width:100%;border-collapse:collapse"><tr>' + th_("작성일", ";width:105px") + th_("제출시각", ";width:110px") + th_("지연", ";width:70px") + th_("프로젝트", ";width:150px") +
+      th_("작업자", ";width:150px") + th_("시간", ";width:105px") + th_("시수", ";text-align:right;width:50px") + th_("작업구분", ";width:80px") + th_("작업항목", ";width:20%") + th_("메모", ";width:24%") + th_("상태", ";width:80px") + '</tr>';
+    late.forEach(function (l) {
+      var ts = subTs_(l.submitted);
+      h += '<tr>' + td_("<b>" + esc_(l.date) + "(" + rpDow_(l.date) + ")</b>") + td_(esc_(ts.slice(5, 16)), ";color:#6b7280") + td_(lateChip_(lateDays_(l) + "일 늦음")) +
+        td_("<b>" + esc_(projKey_(l)) + "</b>") + td_(who_(l)) + td_(timeTxt_(l)) + td_(hh_(mins_(l)), ";text-align:right") + td_(esc_(l.type)) +
+        td_(esc_((l.items || []).join(", ")), ";white-space:normal") + td_(esc_(l.detail || "-"), ";white-space:normal;color:#374151") + td_(chip_(l.status)) + '</tr>';
+    });
+    h += '</table><div style="font-size:12px;color:#6b7280;margin-top:6px">이 일지들은 시트에 작성일 기준으로 저장되어 있습니다. 시수 누적·예측 대비 실적에는 이미 반영되어 있고, 위 일지·작업자·작업시간 요약 숫자에는 포함하지 않았습니다.</div></div>';
+  }
 
   // 확인 필요 사항 (보류)
   var holds = day.filter(function (l) { return /^보류/.test(l.status); });
@@ -250,8 +353,12 @@ function buildReport_(d, day, all) {
   h += sec_("프로젝트별 작업 상세");
   var fmap = {}, typeOrder = [];
   try { fmap = getForecastMap_(); typeOrder = prTypeOrder_(); } catch (e) {}   // Predict.gs 가 없으면 예측 없이 실적만
+  if (!day.length) h += '<div style="color:#6b7280;font-size:13px;padding:6px 0">작성일 ' + d + ' 일지가 없습니다. 위 지연 제출 일지만 보고합니다.</div>';
   projKeys.forEach(function (k) {
     var rows = day.filter(function (l) { return projKey_(l) === k; });
+    var lk = late.filter(function (l) { return projKey_(l) === k; }), lkMin = 0;
+    lk.forEach(function (l) { lkMin += mins_(l); });
+    var lkTag = lk.length ? ' &nbsp;' + lateChip_("지연 제출 " + lk.length + "건 포함 (" + uniq_(lk.map(function (l) { return Number(l.date.slice(5, 7)) + "/" + Number(l.date.slice(8)); })).join(", ") + " · " + hh_(lkMin) + ")") : "";
     rows.sort(function (a, b) {
       return (isExt_(a) - isExt_(b)) || String(a.vendor).localeCompare(String(b.vendor)) || String(a.writer).localeCompare(String(b.writer)) || String(a.start).localeCompare(String(b.start));
     });
@@ -263,7 +370,7 @@ function buildReport_(d, day, all) {
     var pn = (parts[k] || []).slice(0, 3).join(", ");
 
     h += '<div style="border:1px solid #d1d5db;border-radius:6px;margin-bottom:14px;overflow:hidden">';
-    h += '<table style="width:100%;border-collapse:collapse;background:#f9fafb"><tr><td style="padding:8px 12px;white-space:nowrap"><b style="font-size:14px">' + esc_(k) + '</b> &nbsp;<span style="color:#6b7280;font-size:12px">' + esc_(pn) + '</span></td>' +
+    h += '<table style="width:100%;border-collapse:collapse;background:#f9fafb"><tr><td style="padding:8px 12px;white-space:nowrap"><b style="font-size:14px">' + esc_(k) + '</b> &nbsp;<span style="color:#6b7280;font-size:12px">' + esc_(pn) + '</span>' + lkTag + '</td>' +
       '<td style="padding:8px 12px;text-align:right;white-space:nowrap;color:#6b7280;font-size:12px">전일 작업자 ' + uniq_(rows.map(function (l) { return l.writer; })).length + '명 · 일지 ' + rows.length + '건 · <b style="color:#1f2937">' + hh_(rMin) + '</b>' + (rNight ? ' <span style="color:#5856D6">(🌙 야간 ' + hh_(rNight) + ')</span>' : '') + ' &nbsp;' + chip_(pcolor).replace(esc_(pcolor), pst) + '</td></tr></table>';
 
     // 전일 상세 (카드 위쪽)
@@ -327,8 +434,9 @@ function buildReport_(d, day, all) {
     h += '</div>';
   });
 
-  // 소속별 작업시간 (맨 아래)
+  // 소속별 작업시간 (맨 아래) - 작성일 일지가 없으면 생략
   var g = {}, gk = [];
+  if (day.length) {
   day.forEach(function (l) {
     var key = isExt_(l) ? "외주|" + (l.vendor || "-") : "직영|-";
     if (!g[key]) { g[key] = { w: {}, n: 0, m: 0 }; gk.push(key); }
@@ -344,6 +452,7 @@ function buildReport_(d, day, all) {
   });
   h += '<tr>' + td_("<b>합계</b>", ";border-bottom:0") + td_("", ";border-bottom:0") + td_("<b>" + writers.length + "명</b>", ";text-align:right;border-bottom:0") + td_("<b>" + day.length + "건</b>", ";text-align:right;border-bottom:0") +
     td_("<b>" + hh_(totMin) + "</b>", ";text-align:right;border-bottom:0") + td_("", ";border-bottom:0") + '</tr></table>';
+  }
 
   // 완료 처리 후보 (프로젝트 탭 상태를 '완료'로 바꾸면 앱 목록에서 빠지고 예측 학습에 쓰인다)
   var cands = doneCandidates_(all, d);
