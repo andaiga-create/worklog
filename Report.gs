@@ -187,7 +187,7 @@ function barLegend_(night) {
 function h1_(v) { return Math.round(v * 10) / 10; }
 
 /* ---------- 완료 처리 후보 ---------- */
-var REPORT_DONE_IDLE_DAYS = 14;   // 마지막 일지 뒤 이만큼 일지가 없고
+var REPORT_DONE_IDLE_DAYS = 30;   // 마지막 일지 뒤 이만큼 일지가 없고
 var REPORT_DONE_LAST = /^(포장|물류)$/;   // 마지막 작업구분이 포장·물류이거나
 var REPORT_DONE_ITEMS = /상차|출고|출하/;   // 마지막 작업항목에 상차·출고·출하가 있으면 후보
 function doneCandidates_(all, d) {
