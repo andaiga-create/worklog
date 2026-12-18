@@ -52,6 +52,8 @@ function getReportSheet_() { return mailSheet_(); }
 function getRecipients_() { return mailRecipients_("report"); }
 
 /* ---------- 발송 ---------- */
+var REPORT_MAX_BYTES = 180000;   // MailApp 본문 한도 200KB보다 여유 있게
+function rpBytes_(s) { return Utilities.newBlob(s).getBytes().length; }
 // since~until(yyyy-MM-dd HH:mm:ss) 사이에 제출된, 작성일이 d 보다 앞선 일지 = 지연 제출
 function sendReportForDate_(d, to, since, until) {
   var all = readLogs_();
@@ -60,6 +62,8 @@ function sendReportForDate_(d, to, since, until) {
   if (!day.length && !late.length) return "skip: 일지 없음";
   if (!to.length) return "skip: 받는 사람 없음";
   var rep = buildReport_(d, day, all, late);
+  // MailApp 본문 한도(200KB)를 넘으면 표를 줄여 다시 만든다 (넘은 채로 보내면 예외가 나고 메일이 안 나감)
+  for (var lv = 1; lv <= 2 && rpBytes_(rep.html) > REPORT_MAX_BYTES; lv++) rep = buildReport_(d, day, all, late, lv);
   MailApp.sendEmail({ to: to.join(","), subject: rep.subject, htmlBody: rep.html, body: rep.subject, name: REPORT_SENDER, inlineImages: rep.images || {} });
   return "sent " + day.length + "건" + (late.length ? " + 지연 제출 " + late.length + "건" : "");
 }
@@ -177,7 +181,7 @@ function bar_(act, pred, scale, night) {
   var used = seg.reduce(function (t, x) { return t + x[0]; }, 0);
   if (used < BAR_W) seg.push([BAR_W - used, BAR_EMPTY]);
   return '<table cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;width:' + BAR_W + 'px"><tr>' +
-    seg.map(function (x) { return '<td width="' + x[0] + '" bgcolor="' + x[1] + '" style="width:' + x[0] + 'px;height:12px;line-height:12px;font-size:1px;padding:0;background:' + x[1] + '">&nbsp;</td>'; }).join("") +
+    seg.map(function (x) { return '<td width="' + x[0] + '" height="12" bgcolor="' + x[1] + '" style="font-size:1px;line-height:12px;padding:0">&nbsp;</td>'; }).join("") +
     '</tr></table>';
 }
 function barLegend_(night) {
@@ -208,8 +212,9 @@ function doneCandidates_(all, d) {
 }
 
 /* ---------- HTML 조각 ---------- */
-var TD = "padding:6px 9px;font-size:13px;white-space:nowrap;border-bottom:1px solid #eef0f3;text-align:left;vertical-align:middle;color:#1f2937";
+var TD = "padding:6px 9px;font-size:13px;white-space:nowrap;border-bottom:1px solid #eef0f3;color:#1f2937";   // td 기본값(왼쪽·가운데 정렬)은 생략: 메일 크기 절약
 var TH = "padding:6px 9px;font-size:12.5px;background:#f3f4f6;color:#374151;font-weight:normal;text-align:left;white-space:nowrap;border-bottom:1px solid #d1d5db";
+var TD_GAP = '<td style="border-bottom:1px solid #eef0f3"></td>';   // 표 오른쪽 빈 칸(밑줄만)
 function td_(c, ex) { return '<td style="' + TD + (ex || "") + '">' + c + '</td>'; }
 function th_(c, ex) { return '<th style="' + TH + (ex || "") + '">' + c + '</th>'; }
 function sec_(t) { return '<div style="font-size:15px;font-weight:bold;border-bottom:2px solid #1f2937;padding-bottom:4px;margin:24px 0 8px">' + t + '</div>'; }
@@ -264,7 +269,8 @@ function inspScheduleHtml_(rows, today) {
 }
 
 /* ---------- 보고서 본문 ---------- */
-function buildReport_(d, day, all, late) {
+// compact: 메일 본문 크기 한도를 넘을 때 1 = 작업구분별 표는 합계만, 2 = 예측 대비 실적 표 생략
+function buildReport_(d, day, all, late, compact) {
   late = late || [];
   var p = d.split("-");
   var dow = ["일", "월", "화", "수", "목", "금", "토"][new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2])).getDay()];
@@ -351,6 +357,8 @@ function buildReport_(d, day, all, late) {
 
   // 프로젝트별 작업 상세
   h += sec_("프로젝트별 작업 상세");
+  if (compact) h += '<div style="font-size:12.5px;color:#9a3412;background:#fff7ed;border-radius:6px;padding:6px 10px;margin-bottom:10px">오늘은 프로젝트가 많아 메일 크기 한도(200KB)를 넘지 않도록 ' +
+    (compact > 1 ? "작업구분별 예측 대비 실적 표를 뺐습니다." : "작업구분별 예측 대비 실적은 합계만 보여 줍니다.") + ' 자세한 내용은 시트에서 확인하세요.</div>';
   var fmap = {}, typeOrder = [];
   try { fmap = getForecastMap_(); typeOrder = prTypeOrder_(); } catch (e) {}   // Predict.gs 가 없으면 예측 없이 실적만
   if (!day.length) h += '<div style="color:#6b7280;font-size:13px;padding:6px 0">작성일 ' + d + ' 일지가 없습니다. 위 지연 제출 일지만 보고합니다.</div>';
@@ -409,27 +417,28 @@ function buildReport_(d, day, all, late) {
     });
     var basis = ""; Object.keys(fc).some(function (t) { if (fc[t].basis && fc[t].n) { basis = fc[t].basis; return true; } return false; });
 
+    if (compact > 1) { h += '</div>'; return; }
     h += '<div style="padding:8px 12px;border-top:1px solid #d1d5db;background:#fcfcfd">' +
       '<table style="width:100%;border-collapse:collapse"><tr><td style="font-size:12px;color:#6b7280;padding:0 0 4px">작업구분별 예측 대비 실적 · ' + d + ' 기준 (최초 일지 ' + first + ' ~)</td>' +
       '<td style="font-size:11.5px;color:#6b7280;text-align:right;padding:0 0 4px;white-space:nowrap">' + barLegend_(totN > 0) + '</td></tr></table>' +
       '<table style="width:100%;border-collapse:collapse"><tr>' + th_("작업구분", ";width:120px") + th_("예측 대비 실적", ";width:" + (BAR_W + 18) + "px") +
       th_("실적 / 예측", ";text-align:right;width:130px") + th_("진척", ";text-align:right;width:60px") + th_("전일 MH", ";text-align:right;width:80px") +
       th_("작업일수", ";text-align:right;width:70px") + th_("참여인원", ";text-align:right;width:70px") + th_("") + '</tr>';
-    rowsT.forEach(function (r) {
+    if (!compact) rowsT.forEach(function (r) {
       var pct = r.pred ? Math.round(r.act / r.pred * 100) : null;
       h += '<tr>' + td_(esc_(r.t)) + td_(bar_(r.act, r.pred, scale, r.night)) +
         td_("<b>" + h1_(r.act) + "</b>" + (r.pred != null ? ' <span style="color:#6b7280">/ ' + h1_(r.pred) + 'h</span>' : ' <span style="color:#9ca3af">/ 예측 없음</span>'), ";text-align:right") +
         td_(pct == null ? "-" : pct + "%", ";text-align:right" + (pct > 100 ? ";color:#dc2626;font-weight:bold" : "")) +
         td_(r.c.day ? "+" + mh_(r.c.day) : "-", ";text-align:right;color:#1e40af") +
         td_(Object.keys(r.c.dates).length ? Object.keys(r.c.dates).length + "일" : "-", ";text-align:right") +
-        td_(Object.keys(r.c.who).length ? Object.keys(r.c.who).length + "명" : "-", ";text-align:right") + td_("") + '</tr>';
+        td_(Object.keys(r.c.who).length ? Object.keys(r.c.who).length + "명" : "-", ";text-align:right") + TD_GAP + '</tr>';
     });
     var tpct = anyP && totP ? Math.round(totA / totP * 100) : null;
     h += '<tr>' + td_("<b>합계</b>", ";border-bottom:0") + td_(anyP ? bar_(totA, totP, Math.max(totA, totP), totN) : "", ";border-bottom:0") +
       td_("<b>" + h1_(totA) + "</b>" + (anyP ? ' <span style="color:#6b7280">/ ' + h1_(totP) + 'h</span>' : ""), ";text-align:right;border-bottom:0") +
       td_(tpct == null ? "-" : "<b>" + tpct + "%</b>", ";text-align:right;border-bottom:0" + (tpct > 100 ? ";color:#dc2626" : "")) +
       td_("<b>+" + mh_(dayTot) + "</b>", ";text-align:right;color:#1e40af;border-bottom:0") + td_("-", ";text-align:right;border-bottom:0") +
-      td_(Object.keys(allWho).length + "명", ";text-align:right;border-bottom:0") + td_("", ";border-bottom:0") + '</tr></table>' +
+      td_(Object.keys(allWho).length + "명", ";text-align:right;border-bottom:0") + '<td></td></tr></table>' +
       (basis ? '<div style="font-size:11.5px;color:#9ca3af;margin-top:4px">예측 근거: ' + esc_(basis) + '</div>' : "") + '</div>';
     h += '</div>';
   });
