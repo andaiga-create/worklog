@@ -713,7 +713,8 @@ function renderThanks(){
   const st = dayStats(today());
   show(`<div class="center" style="padding-top:10px">${art()}<h1 style="text-align:center;font-size:32px">오늘 하루도<br>수고하셨습니다.</h1>
     <div class="glass box" style="margin-top:14px;font-size:18px">오늘 일지 ${st.n}건 · 총 ${fmtMin(st.m)}<br>안전하게 퇴근하세요.</div></div>
-    <button class="big g glass" style="margin-top:18px" data-a="home">처음으로</button>`, "");
+    <button class="big g glass" style="margin-top:18px" data-a="home">처음으로</button>
+    <a class="big g glass" style="text-decoration:none" href="game.html" onclick="if(!navigator.onLine){alert('신호가 없어 지금은 게임을 열 수 없습니다.');return false}">🏗️ 크레인 게임 한 판</a>`, "");
 }
 
 /* =====================================================================
