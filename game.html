@@ -31,10 +31,8 @@ header p{margin:4px 0 0;font-weight:600;font-size:15px}
 #card .sub{display:flex;gap:6px;margin-top:8px}
 #card .sub button,#card .sub a{flex:1;margin:0;padding:0 4px;min-height:44px;background:none;color:var(--deep);font-weight:700;font-size:15px;text-decoration:underline;text-underline-offset:3px;display:flex;align-items:center;justify-content:center}
 #sync{font-size:15px;font-weight:600;color:var(--deep)}
-#who label{display:block;margin-top:14px;font-weight:700;font-size:15px}
-#who input,#pinrow input{display:block;width:100%;min-height:48px;margin-top:4px;padding:8px 12px;border:2px solid #9dbfbf;border-radius:10px;background:#fff;color:var(--ink);font-size:18px;font-weight:400}
-#who input:focus,#pinrow input:focus{outline:0;border-color:var(--deep)}
-#who small{display:block;font-weight:400;margin-top:4px}
+#pinrow input{display:block;width:100%;min-height:48px;margin-top:4px;padding:8px 12px;border:2px solid #9dbfbf;border-radius:10px;background:#fff;color:var(--ink);font-size:18px;font-weight:400}
+#pinrow input:focus{outline:0;border-color:var(--deep)}
 #snd{pointer-events:auto;background:#fff6eecc;color:var(--ink);padding:0 12px;font-size:15px;margin-top:4px}
 #tabs{display:flex;gap:6px;margin-top:12px}
 #tabs button{flex:1;background:#dfeceb;color:var(--ink)}#tabs button[aria-pressed=true]{background:var(--deep);color:#fff}
@@ -45,6 +43,7 @@ header p{margin:4px 0 0;font-weight:600;font-size:15px}
 #rank i{font-style:normal;min-width:2.2em;text-align:right;font-variant-numeric:tabular-nums}
 #rank span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #rank b{font-variant-numeric:tabular-nums}
+#bs{margin:8px 0 0;font-weight:700;font-size:18px}#bs:empty{display:none}
 #bmsg{margin:12px 0 0;word-break:keep-all}
 #picks{display:flex;gap:6px;margin-top:12px}
 #card #picks button{flex:1;margin:0;padding:0;background:#dfeceb;color:var(--ink)}
@@ -54,10 +53,10 @@ header p{margin:4px 0 0;font-weight:600;font-size:15px}
 <main><canvas id="c" aria-label="크레인 게임 화면"></canvas>
 <header><div><h1>파도 위의 크레인</h1><p id="stage"></p></div><div id="best"><p id="mybest"></p><button id="snd" type="button"></button></div></header>
 <section id="card"><h2 id="ct">첫 출항</h2><p id="pts"></p><p id="cb"></p><div id="picks"></div><p id="sync" role="status"></p>
-<div id="who" hidden><label>이름<input id="wname" maxlength="20" autocomplete="off"></label><label>순위표에 보일 별명<input id="wnick" maxlength="12" autocomplete="off"><small>비워 두면 이름이 그대로 보입니다.</small></label></div>
 <button id="go">시작</button>
-<div class="sub"><button id="brd" type="button">순위표</button><button id="ren" type="button">이름, 별명</button><a href="index.html">작업일지로</a></div></section>
+<div class="sub"><button id="brd" type="button">순위표</button><a href="index.html">작업일지로</a></div></section>
 <section id="board" hidden aria-label="순위표"><h2 id="bt">이달의 순위</h2>
+<p id="bs"></p>
 <div id="tabs"><button id="tS" type="button" aria-pressed="true">점수</button><button id="tA" type="button" aria-pressed="false">사고 횟수</button></div>
 <ol id="rank"></ol><p id="bmsg" role="status"></p>
 <div id="pinrow" hidden><input id="wpin" type="password" inputmode="numeric" autocomplete="off" placeholder="작업일지 접근코드" aria-label="접근코드"><button class="main" id="pinok" type="button">확인</button></div>
@@ -177,14 +176,15 @@ function end(win,msg,pts,ttl){
  $('ct').textContent=win?'안착 완료':ttl||'작업 중단';$('pts').textContent=win?pts+'점':'';$('cb').textContent=msg;
  $('go').textContent=win?(lv<4?'다음 스테이지':'다시 도전'):'다시 하기';show();
  if(win)record(pts,0);else if(ttl)record(0,1);
+ if(win&&lv===4&&SCORE_URL){tab='S';openBoard(`5단계 안착 완료, ${pts}점`)}
 }
 function show(){
- $('card').hidden=false;$('board').hidden=$('who').hidden=true;$('picks').hidden=false;$('sync').textContent='';$('picks').innerHTML=STAGES.map((s,i)=>`<button id="s${i}" aria-label="스테이지 ${i+1}" aria-pressed="${i===lv}" ${i>store.open?'disabled':''}>${i+1}</button>`).join('');label();
+ $('card').hidden=false;$('board').hidden=true;$('sync').textContent='';$('picks').innerHTML=STAGES.map((s,i)=>`<button id="s${i}" aria-label="스테이지 ${i+1}" aria-pressed="${i===lv}" ${i>store.open?'disabled':''}>${i+1}</button>`).join('');label();
 }
 function label(){const s=STAGES[lv];$('stage').textContent=`${lv+1}. ${s.name}, 화물 ${s.m} t`;$('mybest').textContent=store.best[lv]?`내 최고 ${store.best[lv]}점`:''}
 function intro(){mode='ready';reset();$('ct').textContent=STAGES[lv].name;$('pts').textContent='';
  $('cb').textContent='갑판의 화물을 들어 플랫폼의 빨간 구역 안에 내려놓으세요. 착지한 뒤 와이어를 조금 더 풀어 1초 버티면 성공입니다.\n레버는 많이 젖힐수록 빨라지고, 놓으면 중립으로 돌아가 멈춥니다. 키보드는 W/S가 붐, ↑/↓가 와이어이며 오래 누를수록 레버가 더 젖혀집니다.';$('go').textContent='시작';show()}
-function go(){audioOn();if(mode==='name'){if(!saveName())return;intro();return}if(mode==='win'&&lv<4)lv++;release();reset();mode='play';$('card').hidden=true;label();$('go').blur()}
+function go(){audioOn();if(mode==='win'&&lv<4)lv++;release();reset();mode='play';$('card').hidden=true;label();$('go').blur()}
 
 // ===== 그리기 =====
 let W,H,S,ox,oy;
@@ -242,7 +242,7 @@ function draw(){
 }
 // ===== 입력 =====
 const map={KeyW:'out',KeyS:'in',ArrowRight:'out',ArrowLeft:'in',ArrowUp:'down',ArrowDown:'up'};
-addEventListener('keydown',e=>{if(e.target.closest?.('input')){if(e.key==='Enter'&&!e.isComposing)$(e.target.id==='wpin'?'pinok':'go').click();return}if(!$('board').hidden)return;const k=map[e.code];if(k&&!e.ctrlKey&&!e.metaKey){if(mode==='play')keys[k]=true;e.preventDefault()}else if((e.key==='Enter'||e.key===' ')&&mode!=='play'&&!e.target.closest?.('button,a')){e.preventDefault();go()}});
+addEventListener('keydown',e=>{if(e.target.closest?.('input')){if(e.key==='Enter'&&!e.isComposing)$('pinok').click();return}if(!$('board').hidden)return;const k=map[e.code];if(k&&!e.ctrlKey&&!e.metaKey){if(mode==='play')keys[k]=true;e.preventDefault()}else if((e.key==='Enter'||e.key===' ')&&mode!=='play'&&!e.target.closest?.('button,a')){e.preventDefault();go()}});
 addEventListener('keyup',e=>{const k=map[e.code];if(k)keys[k]=false});
 addEventListener('blur',release);
 for(const n in lev){const l=lev[n],e=$('lev'+n);let id=null,y0=0;
@@ -252,24 +252,14 @@ for(const n in lev){const l=lev[n],e=$('lev'+n);let id=null,y0=0;
  e.addEventListener('contextmenu',v=>v.preventDefault())}
 $('go').addEventListener('click',go);
 $('picks').addEventListener('click',e=>{const b=e.target.closest('button');if(b&&!b.disabled){lv=+b.id.slice(1);intro()}});
-// ===== 이름 =====
+// ===== 작성자 =====
 // 작업일지 앱이 저장한 작성자(wl_who)와 접근코드(wl_pin)는 읽기만 한다
 const rd=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},wr=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
-const me=Object.assign({name:'',nick:'',affil:'',vendor:''},rd('crane1_me',{}));
-{const w=rd('wl_who',null);if(w?.name&&me.name&&(w.name!==me.name||(w.affil||'')!==me.affil||(w.affil==='외주'?w.vendor||'':'')!==me.vendor))me.name=me.nick=''}   // 폰의 작성자가 바뀌면 다시 묻는다
-function askName(){
- const w=rd('wl_who',null);mode='name';show();$('picks').hidden=true;$('who').hidden=false;
- $('ct').textContent='누가 타십니까';$('pts').textContent='';$('cb').textContent='순위표는 매달 1일에 새로 시작합니다. 게임한 날짜와 시각은 기록하지 않습니다.';
- $('wname').value=me.name||w?.name||'';$('wnick').value=me.nick;$('go').textContent='확인';
-}
-function saveName(){
- const n=$('wname').value.trim();if(!n){$('sync').textContent='이름을 입력하세요.';$('wname').focus();return false}
- const w=rd('wl_who',null),same=w?.name===n;
- me.name=n;me.nick=$('wnick').value.trim();me.affil=same?w.affil||'':'';me.vendor=same&&w.affil==='외주'?w.vendor||'':'';wr('crane1_me',me);document.activeElement?.blur?.();return true;
-}
+// 작성자가 없으면(게임 주소로 바로 들어온 경우) 게임은 되고 점수만 순위표에 올리지 않는다
+const w0=rd('wl_who',null)||{},me={name:w0.name||'',affil:w0.affil||'',vendor:w0.affil==='외주'?w0.vendor||'':''};
 // ===== 순위표 =====
 // 못 보낸 점수는 crane1_q에 쌓아 두고 다음 기회에 보낸다. tried가 있으면 이미 전송을 시도한 묶음이라 고치지 않는다
-let board=null,tab='S',busy=false;
+let board=null,tab='S',job=null;
 const pinOf=()=>rd('crane1_pin','')||rd('wl_pin','');
 const monthNow=()=>new Date(Date.now()+9*36e5).toISOString().slice(0,7);
 async function post(o){
@@ -277,21 +267,22 @@ async function post(o){
  try{const r=await fetch(SCORE_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({pin:pinOf(),...o}),signal:ac.signal});return await r.json()}finally{clearTimeout(t)}
 }
 function record(pts,acc){
- if(!SCORE_URL||!me.name)return;
+ if(!SCORE_URL)return;if(!me.name){say('작업일지에서 작성자를 고르면 순위표에 올라갑니다.');return}
  const q=rd('crane1_q',[]),m=monthNow();let o=q[q.length-1];
  if(!o||o.tried||o.month!==m||o.name!==me.name||o.affil!==me.affil||o.vendor!==me.vendor)q.push(o={id:Date.now().toString(36)+Math.random().toString(36).slice(2,8),month:m,name:me.name,affil:me.affil,vendor:me.vendor,best:{},acc:0});
  if(pts)o.best[lv]=Math.max(o.best[lv]||0,pts);o.acc+=acc;wr('crane1_q',q.slice(-20));flush();
 }
-async function flush(){
- if(busy||!SCORE_URL)return;busy=true;let sent=false;
+const flush=()=>SCORE_URL?job??=send().finally(()=>job=null):Promise.resolve();   // 이미 보내는 중이면 그 전송을 같이 기다린다
+async function send(){
+ let sent=false;
  try{for(let q;(q=rd('crane1_q',[])).length;){
   const o=q[0];o.tried=1;wr('crane1_q',q);say('점수 저장 중');
-  const r=await post({action:'score',...o,nick:o.name===me.name?me.nick||me.name:o.name});
+  const r=await post({action:'score',...o});
   if(!r.ok){say(r.error==='unauthorized'?'순위표에서 접근코드를 입력하면 저장됩니다.':'점수를 저장하지 못했습니다. 다음에 다시 보냅니다.');return}
   board=r;sent=true;wr('crane1_q',rd('crane1_q',[]).filter(v=>v.id!==o.id));
  }
  if(sent){const m=ranked('S').find(v=>v.me);say(m?`이번 달 합계 ${m.v.toLocaleString()}점, ${m.n}위`:'저장했습니다.');if(!$('board').hidden)paint()}
- }catch{say('신호가 없어 점수를 폰에 보관했습니다.')}finally{busy=false}
+ }catch{say('신호가 없어 점수를 폰에 보관했습니다.')}
 }
 const say=t=>{if(mode==='win'||mode==='lose')$('sync').textContent=t};
 function ranked(k){
@@ -301,11 +292,12 @@ function ranked(k){
 function paint(){
  $('tS').setAttribute('aria-pressed',tab==='S');$('tA').setAttribute('aria-pressed',tab==='A');
  if(board)$('bt').textContent=Number(board.month.slice(5))+'월 순위';
- const a=ranked(tab),el=(t,v)=>{const e=document.createElement(t);e.textContent=v;return e};   // 별명은 남이 쓴 값이므로 textContent로만 넣는다
+ const a=ranked(tab),el=(t,v)=>{const e=document.createElement(t);e.textContent=v;return e};   // 이름은 남이 쓴 값이므로 textContent로만 넣는다
  $('rank').replaceChildren(...a.map(r=>{const li=el('li','');if(r.me)li.className='me';li.append(el('i',r.n+'위'),el('span',r.nick),el('b',r.v.toLocaleString()+(tab==='S'?'점':'회')));return li}));
- if(board)$('bmsg').textContent=a.length?(tab==='S'?'스테이지별 최고점 합계, 5,000점 만점':'붐이나 포스트를 때린 횟수'):tab==='S'?'이번 달 기록이 아직 없습니다. 첫 줄을 차지하세요.':'이번 달은 무사고입니다.';
+ if(board)$('bmsg').textContent=a.length?(tab==='S'?'스테이지별 최고점 합계(5,000점 만점)이며 매달 1일에 새로 시작합니다.':'붐이나 포스트를 때린 횟수'):tab==='S'?'이번 달 기록이 아직 없습니다. 첫 줄을 차지하세요.':'이번 달은 무사고입니다.';
 }
-async function openBoard(){
+async function openBoard(top){
+ $('bs').textContent=typeof top==='string'?top:'';
  $('card').hidden=true;$('board').hidden=false;$('pinrow').hidden=true;$('bmsg').textContent='';paint();
  if(!SCORE_URL){$('bmsg').textContent='순위표는 아직 연결되지 않았습니다. 게임은 그대로 할 수 있습니다.';return}
  $('bmsg').textContent='불러오는 중';
@@ -318,8 +310,7 @@ $('brd').addEventListener('click',openBoard);
 $('bx').addEventListener('click',()=>{$('board').hidden=true;$('card').hidden=false});
 $('tS').addEventListener('click',()=>{tab='S';if(board)paint()});
 $('tA').addEventListener('click',()=>{tab='A';if(board)paint()});
-$('pinok').addEventListener('click',()=>{const v=$('wpin').value.trim();if(!v)return;wr('crane1_pin',v);$('wpin').value='';openBoard()});
-$('ren').addEventListener('click',askName);
+$('pinok').addEventListener('click',()=>{const v=$('wpin').value.trim();if(!v)return;wr('crane1_pin',v);$('wpin').value='';openBoard($('bs').textContent)});
 addEventListener('online',flush);
 // ===== 소리 (전부 합성, 외부 음원 없음) =====
 let A=null,muted=rd('crane1_mute',false)===true,nextT=0,beat=0;
@@ -388,7 +379,7 @@ function loop(n){const e=Math.min(.05,(n-last)/1000||0);last=n;
  else if(mode==='ready'){G.t+=e;const s=ship(G.t);G.p=toW(s,6,C.deck+C.h/2);G.tilt=s.a}
  draw();motor();requestAnimationFrame(loop)}
 const ro=new ResizeObserver(fit);ro.observe(cv);fit();
-const start=()=>{intro();if(!me.name)askName();soundLabel();flush();requestAnimationFrame(loop)};
+const start=()=>{intro();soundLabel();flush();requestAnimationFrame(loop)};
 if(location.hash==='#test')window.craneTest={lev,get G(){return G},get mode(){return mode},step,go,keys,set lv(v){lv=v},tip:()=>tipOf(ship(G.t),G.b),C,S:STAGES};
 start();
 }
