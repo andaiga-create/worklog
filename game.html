@@ -33,7 +33,8 @@ header p{margin:4px 0 0;font-weight:600;font-size:15px}
 #sync{font-size:15px;font-weight:600;color:var(--deep)}
 #pinrow input{display:block;width:100%;min-height:48px;margin-top:4px;padding:8px 12px;border:2px solid #9dbfbf;border-radius:10px;background:#fff;color:var(--ink);font-size:18px;font-weight:400}
 #pinrow input:focus{outline:0;border-color:var(--deep)}
-#snd{pointer-events:auto;background:#fff6eecc;color:var(--ink);padding:0 12px;font-size:15px;margin-top:4px}
+#best{display:flex;flex-direction:column;align-items:flex-end;flex:none}
+#snd,#quit{pointer-events:auto;background:#fff6eecc;color:var(--ink);padding:0 12px;font-size:15px;margin-top:4px}
 #tabs{display:flex;gap:6px;margin-top:12px}
 #tabs button{flex:1;background:#dfeceb;color:var(--ink)}#tabs button[aria-pressed=true]{background:var(--deep);color:#fff}
 #rank{list-style:none;margin:10px 0 0;padding:0;min-height:0;overflow:auto;touch-action:pan-y}
@@ -43,6 +44,7 @@ header p{margin:4px 0 0;font-weight:600;font-size:15px}
 #rank i{font-style:normal;min-width:2.2em;text-align:right;font-variant-numeric:tabular-nums}
 #rank span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #rank b{font-variant-numeric:tabular-nums}
+#board .home{align-self:center;padding:12px 16px 0;color:var(--deep);font-weight:700;font-size:15px;text-underline-offset:3px}
 #bs{margin:8px 0 0;font-weight:700;font-size:18px}#bs:empty{display:none}
 #bmsg{margin:12px 0 0;word-break:keep-all}
 #picks{display:flex;gap:6px;margin-top:12px}
@@ -51,7 +53,7 @@ header p{margin:4px 0 0;font-weight:600;font-size:15px}
 #card #picks button:disabled{opacity:.4;cursor:default}
 </style>
 <main><canvas id="c" aria-label="크레인 게임 화면"></canvas>
-<header><div><h1>파도 위의 크레인</h1><p id="stage"></p></div><div id="best"><p id="mybest"></p><button id="snd" type="button"></button></div></header>
+<header><div><h1>파도 위의 크레인</h1><p id="stage"></p></div><div id="best"><p id="mybest"></p><button id="snd" type="button"></button><button id="quit" type="button" hidden>그만하기</button></div></header>
 <section id="card"><h2 id="ct">첫 출항</h2><p id="pts"></p><p id="cb"></p><div id="picks"></div><p id="sync" role="status"></p>
 <button id="go">시작</button>
 <div class="sub"><button id="brd" type="button">순위표</button><a href="index.html">작업일지로</a></div></section>
@@ -60,7 +62,7 @@ header p{margin:4px 0 0;font-weight:600;font-size:15px}
 <div id="tabs"><button id="tS" type="button" aria-pressed="true">점수</button><button id="tA" type="button" aria-pressed="false">사고 횟수</button></div>
 <ol id="rank"></ol><p id="bmsg" role="status"></p>
 <div id="pinrow" hidden><input id="wpin" type="password" inputmode="numeric" autocomplete="off" placeholder="작업일지 접근코드" aria-label="접근코드"><button class="main" id="pinok" type="button">확인</button></div>
-<button class="main" id="bx" type="button">닫기</button></section>
+<button class="main" id="bx" type="button">닫기</button><a class="home" href="index.html">작업일지로</a></section>
 </main>
 <style>
 footer{background:var(--panel);padding:10px 16px max(12px,env(safe-area-inset-bottom));border-top:4px solid var(--ink)}
@@ -179,12 +181,15 @@ function end(win,msg,pts,ttl){
  if(win&&lv===4&&SCORE_URL){tab='S';openBoard(`5단계 안착 완료, ${pts}점`)}
 }
 function show(){
- $('card').hidden=false;$('board').hidden=true;$('sync').textContent='';$('picks').innerHTML=STAGES.map((s,i)=>`<button id="s${i}" aria-label="스테이지 ${i+1}" aria-pressed="${i===lv}" ${i>store.open?'disabled':''}>${i+1}</button>`).join('');label();
+ $('card').hidden=false;$('quit').hidden=$('board').hidden=true;$('sync').textContent='';$('picks').innerHTML=STAGES.map((s,i)=>`<button id="s${i}" aria-label="스테이지 ${i+1}" aria-pressed="${i===lv}" ${i>store.open?'disabled':''}>${i+1}</button>`).join('');label();
 }
 function label(){const s=STAGES[lv];$('stage').textContent=`${lv+1}. ${s.name}, 화물 ${s.m} t`;$('mybest').textContent=store.best[lv]?`내 최고 ${store.best[lv]}점`:''}
 function intro(){mode='ready';reset();$('ct').textContent=STAGES[lv].name;$('pts').textContent='';
  $('cb').textContent='갑판의 화물을 들어 플랫폼의 빨간 구역 안에 내려놓으세요. 착지한 뒤 와이어를 조금 더 풀어 1초 버티면 성공입니다.\n레버는 많이 젖힐수록 빨라지고, 놓으면 중립으로 돌아가 멈춥니다. 키보드는 W/S가 붐, ↑/↓가 와이어이며 오래 누를수록 레버가 더 젖혀집니다.';$('go').textContent='시작';show()}
-function go(){audioOn();if(mode==='win'&&lv<4)lv++;release();reset();mode='play';$('card').hidden=true;label();$('go').blur()}
+// 게임 중 그만하기: 바로 나가지 않고 멈춘 뒤 고르게 한다 (잘못 눌러도 이어서 할 수 있다)
+function pause(){if(mode!=='play')return;mode='pause';release();$('ct').textContent='잠시 멈춤';$('pts').textContent='';
+ $('cb').textContent='계속하거나, 아래 작업일지로를 눌러 돌아가세요. 이미 받은 점수는 그대로 남고, 하던 판은 기록되지 않습니다.';$('go').textContent='계속하기';show()}
+function go(){audioOn();if(mode==='pause'){mode='play';$('card').hidden=true;$('quit').hidden=false;$('go').blur();return}if(mode==='win'&&lv<4)lv++;release();reset();mode='play';$('card').hidden=true;$('quit').hidden=false;label();$('go').blur()}
 
 // ===== 그리기 =====
 let W,H,S,ox,oy;
@@ -251,6 +256,7 @@ for(const n in lev){const l=lev[n],e=$('lev'+n);let id=null,y0=0;
  for(const t of['pointerup','pointercancel','lostpointercapture'])e.addEventListener(t,v=>{if(v.pointerId===id){id=null;l.drag=null}});
  e.addEventListener('contextmenu',v=>v.preventDefault())}
 $('go').addEventListener('click',go);
+$('quit').addEventListener('click',pause);
 $('picks').addEventListener('click',e=>{const b=e.target.closest('button');if(b&&!b.disabled){lv=+b.id.slice(1);intro()}});
 // ===== 작성자 =====
 // 작업일지 앱이 저장한 작성자(wl_who)와 접근코드(wl_pin)는 읽기만 한다
