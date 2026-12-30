@@ -7,7 +7,8 @@
 <style>
 :root{color-scheme:light;--ink:#07343b;--deep:#0b4a52;--panel:#f7c325;--paper:#fff6ee;--red:#c8371f}
 *{box-sizing:border-box;min-width:0}
-html,body{height:100%}
+html,body{height:100%;overscroll-behavior:none}
+canvas{touch-action:none}
 body{margin:0;height:100dvh;background:var(--deep);color:var(--ink);font:16px/1.5 "IBM Plex Sans KR",sans-serif;overflow:hidden;display:flex;flex-direction:column;-webkit-user-select:none;user-select:none}
 h1,h2{font-family:"Black Han Sans","IBM Plex Sans KR",sans-serif;font-weight:400;line-height:1.05;margin:0}
 button{font:inherit;font-weight:700;line-height:1.2;border:0;border-radius:10px;cursor:pointer;min-height:44px;touch-action:none}
@@ -22,7 +23,7 @@ header{position:absolute;inset:14px 16px auto;display:flex;justify-content:space
 h1{font-size:clamp(24px,4.4vw,38px)}
 header p{margin:4px 0 0;font-weight:600;font-size:15px}
 #best{text-align:right}
-#card,#board{position:fixed;z-index:3;left:50%;top:calc(50% + 34px);transform:translate(-50%,-50%);width:min(420px,calc(100% - 32px));max-height:calc(100dvh - 88px);overflow:auto;background:var(--paper);border-radius:16px;padding:22px;box-shadow:0 10px 0 #07343b55}
+#card,#board{position:fixed;z-index:3;left:50%;top:calc(50% + 34px);transform:translate(-50%,-50%);width:min(420px,calc(100% - 32px));max-height:calc(100vh - 88px);max-height:calc(100dvh - 88px);overflow:auto;background:var(--paper);border-radius:16px;padding:22px;box-shadow:0 10px 0 #07343b55}
 [hidden]{display:none!important}
 #card h2,#board h2{font-size:32px}
 #card p{word-break:keep-all;margin:10px 0 0;white-space:pre-line}
@@ -181,7 +182,9 @@ function end(win,msg,pts,ttl){
  if(win&&lv===4&&SCORE_URL){tab='S';openBoard(`5단계 안착 완료, ${pts}점`)}
 }
 function show(){
- $('card').hidden=false;$('quit').hidden=$('board').hidden=true;$('sync').textContent='';$('picks').innerHTML=STAGES.map((s,i)=>`<button id="s${i}" aria-label="스테이지 ${i+1}" aria-pressed="${i===lv}" ${i>store.open?'disabled':''}>${i+1}</button>`).join('');label();
+ $('card').hidden=false;$('quit').hidden=$('board').hidden=true;
+ {const n=rd('wl_queue',[]).length;$('sync').textContent=n?`아직 보내지 못한 일지가 ${n}건 있습니다. 작업일지로 돌아가면 다시 보냅니다.`:''}
+ $('picks').innerHTML=STAGES.map((s,i)=>`<button id="s${i}" aria-label="스테이지 ${i+1}" aria-pressed="${i===lv}" ${i>store.open?'disabled':''}>${i+1}</button>`).join('');label();
 }
 function label(){const s=STAGES[lv];$('stage').textContent=`${lv+1}. ${s.name}, 화물 ${s.m} t`;$('mybest').textContent=store.best[lv]?`내 최고 ${store.best[lv]}점`:''}
 function intro(){mode='ready';reset();$('ct').textContent=STAGES[lv].name;$('pts').textContent='';
@@ -195,6 +198,7 @@ function go(){audioOn();if(mode==='pause'){mode='play';$('card').hidden=true;$('
 let W,H,S,ox,oy;
 const fit=()=>{const d=Math.min(2,devicePixelRatio||1);W=cv.clientWidth;H=cv.clientHeight;cv.width=W*d;cv.height=H*d;x.setTransform(d,0,0,d,0,0);
  S=Math.min(W/38,H/39);ox=W/2+8*S;oy=H-5*S};
+if(!x.roundRect)x.roundRect=function(a,b,w,h){this.rect(a,b,w,h)};   // 구형 폰(iOS 15 이하)
 const X=a=>ox+a*S,Y=a=>oy-a*S;
 const poly=(pts,f)=>{x.fillStyle=f;x.beginPath();pts.forEach((p,i)=>x[i?'lineTo':'moveTo'](X(p[0]),Y(p[1])));x.closePath();x.fill()};
 const line=(a,b,w,c)=>{x.strokeStyle=c;x.lineWidth=Math.max(1,w*S);x.beginPath();x.moveTo(X(a.x),Y(a.y));x.lineTo(X(b.x),Y(b.y));x.stroke()};
@@ -266,7 +270,8 @@ const w0=rd('wl_who',null)||{},me={name:w0.name||'',affil:w0.affil||'',vendor:w0
 // ===== 순위표 =====
 // 못 보낸 점수는 crane1_q에 쌓아 두고 다음 기회에 보낸다. tried가 있으면 이미 전송을 시도한 묶음이라 고치지 않는다
 let board=null,tab='S',job=null;
-const pinOf=()=>rd('crane1_pin','')||rd('wl_pin','');
+// 게임에서 따로 입력한 코드는 작업일지 코드가 그대로일 때만 쓴다. 작업일지 코드가 바뀌면 새 코드를 따른다
+const pinOf=()=>{const w=rd('wl_pin',''),c=rd('crane1_pin',null);return c&&c.w===w?c.v:w};
 const monthNow=()=>new Date(Date.now()+9*36e5).toISOString().slice(0,7);
 async function post(o){
  const ac=new AbortController(),t=setTimeout(()=>ac.abort(),20000);
@@ -286,6 +291,7 @@ async function send(){
   const r=await post({action:'score',...o});
   if(!r.ok){say(r.error==='unauthorized'?'순위표에서 접근코드를 입력하면 저장됩니다.':'점수를 저장하지 못했습니다. 다음에 다시 보냅니다.');return}
   board=r;sent=true;wr('crane1_q',rd('crane1_q',[]).filter(v=>v.id!==o.id));
+  if(rd('crane1_q',[]).some(v=>v.id===o.id))break;   // 저장 공간 문제로 지우지 못하면 되풀이해 보내지 않는다
  }
  if(sent){const m=ranked('S').find(v=>v.me);say(m?`이번 달 합계 ${m.v.toLocaleString()}점, ${m.n}위`:'저장했습니다.');if(!$('board').hidden)paint()}
  }catch{say('신호가 없어 점수를 폰에 보관했습니다.')}
@@ -316,8 +322,12 @@ $('brd').addEventListener('click',openBoard);
 $('bx').addEventListener('click',()=>{$('board').hidden=true;$('card').hidden=false});
 $('tS').addEventListener('click',()=>{tab='S';if(board)paint()});
 $('tA').addEventListener('click',()=>{tab='A';if(board)paint()});
-$('pinok').addEventListener('click',()=>{const v=$('wpin').value.trim();if(!v)return;wr('crane1_pin',v);$('wpin').value='';openBoard($('bs').textContent)});
+$('pinok').addEventListener('click',()=>{const v=$('wpin').value.trim();if(!v)return;wr('crane1_pin',{w:rd('wl_pin',''),v});$('wpin').value='';openBoard($('bs').textContent)});
 addEventListener('online',flush);
+// 폰의 뒤로 가기로 예전 화면이 되살아나면 작성자가 달라졌을 수 있어 새로 읽는다
+addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
+// 작업일지로 돌아간 뒤 뒤로 가기를 눌러도 게임이 다시 열리지 않게 한다. 신호가 없으면 화면이 깨지므로 나가지 않는다
+document.querySelectorAll('a[href="index.html"]').forEach(a=>a.addEventListener('click',e=>{e.preventDefault();if(navigator.onLine)location.replace(a.href);else $('board').hidden?$('sync').textContent='신호가 없어 작업일지를 열 수 없습니다. 신호가 잡히면 다시 눌러 주세요.':$('bmsg').textContent='신호가 없어 작업일지를 열 수 없습니다. 신호가 잡히면 다시 눌러 주세요.'}));
 // ===== 소리 (전부 합성, 외부 음원 없음) =====
 let A=null,muted=rd('crane1_mute',false)===true,nextT=0,beat=0;
 const soundLabel=()=>{$('snd').textContent=muted?'소리 켜기':'소리 끄기';$('snd').setAttribute('aria-pressed',muted)};

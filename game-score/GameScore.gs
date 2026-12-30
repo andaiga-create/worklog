@@ -63,6 +63,7 @@ function rows_() {
 }
 
 // 수식으로 읽힐 수 있는 첫 글자와 줄바꿈을 없앤다
+function num_(v) { return Number(String(v).replace(/,/g, "")) || 0; }   // 시트에서 천 단위 쉼표 서식을 써도 읽히게
 function text_(v, max) {
   return String(v == null ? "" : v).replace(/[\u0000-\u001f]/g, " ").replace(/^[\s=+\-@']+/, "").trim().slice(0, max);
 }
@@ -88,25 +89,27 @@ function save_(d) {
   if (at >= 0 && id && r[12] === id) return;                 // 같은 전송이 두 번 온 경우
   var sum = 0, best = d.best || {};
   for (var s = 0; s < STAGE_N; s++) {
-    var v = Math.round(Number(best[s]) || 0), old = Number(r[5 + s]) || 0;
+    var v = Math.round(Number(best[s]) || 0), old = num_(r[5 + s]);
     if (v < 0 || v > STAGE_MAX) v = 0;
     r[5 + s] = Math.max(old, v);
     sum += r[5 + s];
   }
   r[4] = text_(d.nick, 12) || p.name;
   r[10] = sum;
-  r[11] = (Number(r[11]) || 0) + Math.max(0, Math.min(200, Math.round(Number(d.acc) || 0)));
+  r[11] = num_(r[11]) + Math.max(0, Math.min(200, Math.round(Number(d.acc) || 0)));
   r[12] = id;
-  sheet_().getRange(at >= 0 ? at + 2 : rows.length + 2, 1, 1, HEAD.length).setValues([r]);
+  var sh = sheet_(), row = at >= 0 ? at + 2 : rows.length + 2;
+  if (row > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), 200);   // 기본 1,000줄이 차면 늘린다
+  sh.getRange(row, 1, 1, HEAD.length).setValues([r]);
 }
 
-// 순위표에는 별명만 보낸다. 실명은 시트에만 남는다
+// 별명을 보내지 않으면 이름이 그대로 순위표에 나온다
 function board_(d) {
   var p = person_(d), m = month_(0);
   return {
     ok: true, month: m,
     rows: rows_().filter(function (r) { return r[0] === m; }).map(function (r) {
-      return { nick: r[4], affil: r[2], total: Number(r[10]) || 0, acc: Number(r[11]) || 0, me: same_(r, p) };
+      return { nick: r[4], affil: r[2], total: num_(r[10]), acc: num_(r[11]), me: same_(r, p) };
     })
   };
 }
