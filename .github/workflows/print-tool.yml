@@ -1,0 +1,38 @@
+name: print-tool exe
+on:
+  push:
+    paths: ["print-tool/**", ".github/workflows/print-tool.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pyinstaller reportlab pypdf pywin32
+      - run: pyinstaller --noconfirm --onefile --windowed --name worklog-print --hidden-import win32com.client --collect-submodules reportlab print-tool/작업일지_출력.py
+      - name: 시험 출력
+        shell: pwsh
+        run: |
+          $p = Start-Process dist/worklog-print.exe -ArgumentList '--selftest','--noexcel' -PassThru
+          if (-not $p.WaitForExit(120000)) { $p.Kill(); throw "selftest timeout" }
+          if ($p.ExitCode -ne 0) { throw "selftest exit $($p.ExitCode)" }
+          $n = (Get-ChildItem dist/출력물/*.pdf).Count
+          if ($n -ne 2) { throw "PDF $n 개" }
+      - name: 배포 파일 정리
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory out | Out-Null
+          Copy-Item dist/worklog-print.exe out/작업일지출력.exe
+          Copy-Item print-tool/읽어보세요.txt out/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: print-tool-rev3
+          path: out/
+          retention-days: 90
