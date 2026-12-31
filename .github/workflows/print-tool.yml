@@ -24,7 +24,7 @@ jobs:
           if (-not $p.WaitForExit(120000)) { $p.Kill(); throw "selftest timeout" }
           if ($p.ExitCode -ne 0) { throw "selftest exit $($p.ExitCode)" }
           $n = (Get-ChildItem dist/출력물/*.pdf).Count
-          if ($n -ne 3) { throw "PDF $n 개" }
+          if ($n -ne 2) { throw "PDF $n 개" }
       - uses: actions/upload-artifact@v4
         with:
           name: print-tool

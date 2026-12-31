@@ -2,7 +2,7 @@
 """작업일지 PDF 출력 도구
 구글시트(Apps Script export)에서 일지를 받아 양식(작업일지_양식.xlsx)에 채우고,
 일자별/작업자별 1장씩 PDF로 만든 뒤 하나로 합칩니다.
-일별 출력은 하루치 일지를 작업 구분별 또는 프로젝트별 표로 모아 A4 한 장에 그립니다.
+일별 출력은 하루치 일지를 작업 구분별 표로 모아 A4 한 장에 그립니다.
 실행:  python 작업일지_출력.py        (창 열림)
        python 작업일지_출력.py --demo (샘플 데이터로 시험)
 """
@@ -296,7 +296,6 @@ def make_pdf_excel(pages, outpath, progress=lambda i, n: None):
     shutil.rmtree(tmp, ignore_errors=True)
 
 # ---------- 일별 출력 (하루치를 표 한 장에) ----------
-DAILY_BY = ("작업 구분별", "프로젝트별")
 TYPE_ORDER = ["기계조립", "윈치조립", "대조립", "설치/해체", "시운전", "포장", "물류", "사외작업지원"]
 MM = 72 / 25.4
 DAILY_ROWS = 24           # 한 장 기본 줄 수. 일지가 적으면 나머지는 빈칸
@@ -317,25 +316,15 @@ def hours(l):
 def num(x):
     return "%g" % round(x, 2)
 
-def natural(s):
-    return [(0, int(t), "") if t.isdigit() else (1, 0, t) for t in re.split(r"(\d+)", s) if t]
-
-def daily_groups(logs, by):
-    """[(묶음 이름, [일지...])] : 작업 구분별은 직영→외주·이름·시간순, 프로젝트별은 시간순"""
+def daily_groups(logs):
+    """[(작업 구분, [일지...])] : 구분 안에서는 직영→외주, 이름, 시간순"""
     g = {}
-    if by == "작업 구분별":
-        for l in logs:
-            g.setdefault(l["type"], []).append(l)
-        keys = sorted(g, key=lambda t: (TYPE_ORDER.index(t) if t in TYPE_ORDER else 99, t))
-        order = lambda l: (is_ext(l), l["writer"], l["start"])
-    else:
-        for l in logs:
-            g.setdefault(proj(l), []).append(l)
-        keys = sorted(g, key=natural)
-        order = lambda l: (l["start"], is_ext(l), l["writer"])
-    return [(k, sorted(g[k], key=order)) for k in keys]
+    for l in logs:
+        g.setdefault(l["type"], []).append(l)
+    keys = sorted(g, key=lambda t: (TYPE_ORDER.index(t) if t in TYPE_ORDER else 99, t))
+    return [(k, sorted(g[k], key=lambda l: (is_ext(l), l["writer"], l["start"]))) for k in keys]
 
-def make_daily_pdf(logs, days, by, names, outpath, progress=lambda i, n: None):
+def make_daily_pdf(logs, days, names, outpath, progress=lambda i, n: None):
     """days 의 날짜마다 표를 그려 PDF 하나로 만든다. 만든 장수를 돌려준다."""
     from reportlab.pdfgen import canvas
     load_fonts()
@@ -344,24 +333,22 @@ def make_daily_pdf(logs, days, by, names, outpath, progress=lambda i, n: None):
     c = canvas.Canvas(tmp, pagesize=(210 * MM, 297 * MM))
     n = 0
     for i, d in enumerate(days, 1):
-        n += draw_day(c, d, [l for l in logs if l["date"] == d], by, names)
+        n += draw_day(c, d, [l for l in logs if l["date"] == d], names)
         progress(i, len(days))
     c.save()
     os.replace(tmp, outpath)
     return n
 
-def draw_day(c, day, logs, by, names):
+def draw_day(c, day, logs, names):
     from reportlab.pdfbase.pdfmetrics import stringWidth
     PH = 297 * MM
     X0, X1 = 11 * MM, 199 * MM
     TOP, BOTTOM = 10 * MM, 286 * MM
     HEAD_H, BAR = 21 * MM, 7.5 * MM
     BLUE, GRAY = (0.863, 0.902, 0.945), (0.27, 0.27, 0.27)
-    typed = by == "작업 구분별"
-    W = {"작업 구분": 24 if typed else 20, "호선 및 장비명": 42, "작업자": 19, "작업 시간": 21, "시간": 11, "상태": 15}
+    W = {"작업 구분": 24, "호선 및 장비명": 42, "작업자": 19, "작업 시간": 21, "시간": 11, "상태": 15}
     W["작업 내용"] = 188 - sum(W.values())
-    cols = (["작업 구분", "작업자", "작업 시간", "시간", "호선 및 장비명", "작업 내용", "상태"] if typed else
-            ["호선 및 장비명", "작업 구분", "작업 내용", "작업자", "작업 시간", "시간", "상태"])
+    cols = ["작업 구분", "작업자", "작업 시간", "시간", "호선 및 장비명", "작업 내용", "상태"]
     xs = [X0]
     for k in cols:
         xs.append(xs[-1] + W[k] * MM)
@@ -393,17 +380,13 @@ def draw_day(c, day, logs, by, names):
 
     BLACK = (0, 0, 0)
 
-    def proj_cell(l):
-        return cell("호선 및 장비명", (proj(l), "KB", 9, BLACK), (names.get(proj(l), ""), "K", 7, GRAY))
-
     def cells(l):
         memo = " / ".join(x.strip() for x in (l.get("detail") or "").splitlines() if x.strip())
         st = [(ln, "K", 8.5, BLACK) for ln in str(l.get("status") or "").replace("-", "-\n").split("\n") if ln]
         tm = "%s~%s" % (l["start"], l["end"])
         tms = [(tm, "K", 8.5, BLACK)] if not next_day(l) else [(l["start"] + "~", "K", 8.5, BLACK), (end_txt(l), "K", 8.5, BLACK)]
         return {
-            "작업 구분": cell("작업 구분", (l["type"], "K", 8.5, BLACK)),
-            "호선 및 장비명": proj_cell(l),
+            "호선 및 장비명": cell("호선 및 장비명", (proj(l), "KB", 9, BLACK), (names.get(proj(l), ""), "K", 7, GRAY)),
             "작업 내용": cell("작업 내용", (", ".join(l.get("items") or []), "K", 8.5, BLACK), ("· " + memo if memo else "", "K", 7.5, GRAY)),
             "작업자": cell("작업자", (l["writer"], "KB", 8.5, BLACK), (l.get("vendor") or "", "K", 7, GRAY)),
             "작업 시간": tms,
@@ -412,12 +395,9 @@ def draw_day(c, day, logs, by, names):
         }
 
     rows = []
-    for name, ls in daily_groups(logs, by):
+    for name, ls in daily_groups(logs):
         total = "%d명 · %s시간" % (len({l["writer"] for l in ls}), num(sum(map(hours, ls))))
-        if typed:
-            first = cell(cols[0], (name, "KB", 9, BLACK), (total, "KB", 7, GRAY))
-        else:
-            first = proj_cell(ls[0]) + (cell(cols[0], (total, "KB", 7, GRAY)) if len(ls) > 1 else [])
+        first = cell(cols[0], (name, "KB", 9, BLACK), (total, "KB", 7, GRAY))
         for l in ls:
             cs = cells(l)
             rows.append(dict(group=name, first=first, cells=cs, need=max(height(cs[k]) for k in cols[1:])))
@@ -588,12 +568,7 @@ class App(tk.Tk):
         self.pd = ttk.Frame(mid)      # 일별 화면
         self.pi.pack(fill="both", expand=True)
 
-        g1 = ttk.LabelFrame(self.pd, text="2. 묶는 기준")
-        g1.pack(fill="x", **pad)
-        self.by = tk.StringVar(value=self.conf.get("by") if self.conf.get("by") in DAILY_BY else DAILY_BY[0])
-        for t in DAILY_BY:
-            ttk.Radiobutton(g1, text=t, value=t, variable=self.by).pack(side="left", padx=10, pady=6)
-        g2 = ttk.LabelFrame(self.pd, text="3. 날짜 (여러 날 선택 가능, 하루에 한 장)")
+        g2 = ttk.LabelFrame(self.pd, text="2. 날짜 (여러 날 선택 가능, 하루에 한 장)")
         g2.pack(fill="both", expand=True, **pad)
         self.dlist = tk.Listbox(g2, selectmode="extended", exportselection=False)
         self.dlist.pack(fill="both", expand=True, padx=6, pady=4)
@@ -744,27 +719,22 @@ class App(tk.Tk):
         days = sorted(self.dates[i] for i in self.dlist.curselection())
         if not days:
             messagebox.showinfo("안내", "날짜를 선택하세요."); return
-        by = self.by.get()
-        name = "%s_일별_%s.pdf" % (days[0] if len(days) == 1 else "%s~%s" % (days[0], days[-1]), by.replace(" ", ""))
+        name = "%s_일별.pdf" % (days[0] if len(days) == 1 else "%s~%s" % (days[0], days[-1]))
         self.bar["maximum"] = len(days)
         def prog(i, n):
             self.bar["value"] = i; self.info.set("%d / %d일 만드는 중..." % (i, n)); self.update()
         try:
-            n = make_daily_pdf(self.logs, days, by, self.names, os.path.join(OUTDIR, name), prog)
+            n = make_daily_pdf(self.logs, days, self.names, os.path.join(OUTDIR, name), prog)
         except PermissionError:
             messagebox.showerror("PDF 실패", "같은 이름의 PDF가 열려 있습니다. 닫고 다시 시도하세요.\n" + name); return
         except Exception as ex:
             messagebox.showerror("PDF 실패", str(ex)); return
-        if not self.demo:
-            self.conf["by"] = by
-            save_conf(self.conf)
         self.info.set("완료: %s (%d장)" % (name, n))
         os.startfile(OUTDIR)
 
 if __name__ == "__main__":
     if "--selftest" in sys.argv:  # 설치 확인용: 샘플 PDF 1건 생성
         make_pdf(build_pages(demo_logs()[:1]), os.path.join(OUTDIR, "selftest.pdf"))
-        for by in DAILY_BY:
-            make_daily_pdf(demo_logs(), ["2026-11-03"], by, {}, os.path.join(OUTDIR, "selftest_%s.pdf" % by.replace(" ", "")))
+        make_daily_pdf(demo_logs(), ["2026-11-03"], {}, os.path.join(OUTDIR, "selftest_일별.pdf"))
         sys.exit(0)
     App(demo="--demo" in sys.argv).mainloop()
