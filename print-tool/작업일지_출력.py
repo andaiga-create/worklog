@@ -534,7 +534,7 @@ class App(tk.Tk):
     def __init__(self, demo=False):
         super().__init__()
         self.title("작업일지 PDF 출력 (rev.3)")
-        self.geometry("600x700")
+        self.geometry("660x700")
         self.demo = demo
         self.conf = load_conf()
         self.logs = []
@@ -553,7 +553,7 @@ class App(tk.Tk):
         f1.pack(fill="x", **pad)
         self.d1 = tk.StringVar(value=first.isoformat())
         self.d2 = tk.StringVar(value=today.isoformat())
-        ttk.Button(f1, text="불러오기", command=self.load).pack(side="right", padx=6)
+        ttk.Button(f1, text="불러오기", width=8, command=self.load).pack(side="right", padx=6)
         ttk.Entry(f1, textvariable=self.d1, width=12).pack(side="left", padx=6, pady=6)
         ttk.Label(f1, text="~").pack(side="left")
         ttk.Entry(f1, textvariable=self.d2, width=12).pack(side="left", padx=6)
