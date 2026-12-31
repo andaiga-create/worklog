@@ -25,8 +25,14 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "selftest exit $($p.ExitCode)" }
           $n = (Get-ChildItem dist/출력물/*.pdf).Count
           if ($n -ne 2) { throw "PDF $n 개" }
+      - name: 배포 파일 정리
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory out | Out-Null
+          Copy-Item dist/worklog-print.exe out/작업일지출력.exe
+          Copy-Item print-tool/읽어보세요.txt out/
       - uses: actions/upload-artifact@v4
         with:
-          name: print-tool
-          path: dist/
-          retention-days: 14
+          name: print-tool-rev3
+          path: out/
+          retention-days: 90
