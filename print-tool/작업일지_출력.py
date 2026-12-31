@@ -298,6 +298,7 @@ def make_pdf_excel(pages, outpath, progress=lambda i, n: None):
 # ---------- 일별 출력 (하루치를 표 한 장에) ----------
 TYPE_ORDER = ["기계조립", "윈치조립", "대조립", "설치/해체", "시운전", "포장", "물류", "사외작업지원"]
 MM = 72 / 25.4
+DAILY_SIGN = ("담당", "검토", "검토", "승인")      # 일별 양식의 결재란
 DAILY_ROWS = 24           # 한 장 기본 줄 수. 일지가 적으면 나머지는 빈칸
 DAILY_MIN_ROW = 8 * MM    # 줄 높이 하한. 이보다 줄여야 들어가면 다음 장으로 넘긴다
 
@@ -476,11 +477,11 @@ def draw_day(c, day, logs, names):
         # 제목과 결재란
         c.setFillColorRGB(*BLACK)
         c.setFont("KB", 20)
-        c.drawCentredString(105 * MM, PH - (t + 13 * MM), "일 일 작 업 일 지")
-        ax = X1 - 57.5 * MM
+        ax = X1 - (6.5 + 17 * len(DAILY_SIGN)) * MM
+        c.drawCentredString((X0 + ax) / 2, PH - (t + 13 * MM), "일 일 작 업 일 지")   # 결재란 왼쪽 공간의 가운데
         rect(ax, t + 2 * MM, ax + 6.5 * MM, t + HEAD_H)
         put([("결", "K", 8.5, BLACK), ("", "K", 6, BLACK), ("재", "K", 8.5, BLACK)], ax, t + 2 * MM, ax + 6.5 * MM, t + HEAD_H)
-        for i, s in enumerate(("담당", "검토", "승인")):
+        for i, s in enumerate(DAILY_SIGN):
             bx = ax + (6.5 + 17 * i) * MM
             rect(bx, t + 2 * MM, bx + 17 * MM, t + 7 * MM)
             put([(s, "K", 8.5, BLACK)], bx, t + 2 * MM, bx + 17 * MM, t + 7 * MM)
